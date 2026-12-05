@@ -296,6 +296,11 @@ class Master_model extends CI_Model {
               `destination_country_id` INT(11) NOT NULL,
               `service_type` VARCHAR(50) NOT NULL,
               `shipment_type` VARCHAR(100) NOT NULL,
+              `shrt_code` TEXT NULL DEFAULT NULL,
+              `zone` TEXT NULL DEFAULT NULL,
+              `postal_code` TEXT NULL DEFAULT NULL,
+              `state` TEXT NULL DEFAULT NULL,
+              `city` TEXT NULL DEFAULT NULL,
               `courier_partner_id` INT(11) NOT NULL,
               `weight` DECIMAL(8,3) NOT NULL,
               `rate` DECIMAL(12,2) NOT NULL,
@@ -361,6 +366,20 @@ class Master_model extends CI_Model {
             if (!$col_check || $col_check->num_rows() == 0) {
                 $this->db->query("ALTER TABLE `shipping_rates_v2` ADD COLUMN `deleted_at` DATETIME NULL DEFAULT NULL AFTER `updated_at`, ADD KEY `idx_deleted_at` (`deleted_at`)");
             }
+
+            $extra_cols = array(
+                'shrt_code'   => 'shipment_type',
+                'zone'        => 'shrt_code',
+                'postal_code' => 'zone',
+                'state'       => 'postal_code',
+                'city'        => 'state'
+            );
+            foreach ($extra_cols as $col_name => $after_col) {
+                $c_check = $this->db->query("SHOW COLUMNS FROM `shipping_rates_v2` LIKE '{$col_name}'");
+                if (!$c_check || $c_check->num_rows() == 0) {
+                    $this->db->query("ALTER TABLE `shipping_rates_v2` ADD COLUMN `{$col_name}` TEXT NULL DEFAULT NULL AFTER `{$after_col}`");
+                }
+            }
         }
     }
 
@@ -414,6 +433,11 @@ class Master_model extends CI_Model {
             'destination_country_id' => intval($data['destination_country_id']),
             'service_type'           => trim($data['service_type']),
             'shipment_type'          => trim($data['shipment_type']),
+            'shrt_code'              => (isset($data['shrt_code']) && trim($data['shrt_code']) !== '') ? trim($data['shrt_code']) : NULL,
+            'zone'                   => (isset($data['zone']) && trim($data['zone']) !== '') ? trim($data['zone']) : NULL,
+            'postal_code'            => (isset($data['postal_code']) && trim($data['postal_code']) !== '') ? trim($data['postal_code']) : NULL,
+            'state'                  => (isset($data['state']) && trim($data['state']) !== '') ? trim($data['state']) : NULL,
+            'city'                   => (isset($data['city']) && trim($data['city']) !== '') ? trim($data['city']) : NULL,
             'courier_partner_id'     => intval($data['courier_partner_id']),
             'weight'                 => floatval($data['weight']),
             'rate'                   => floatval($data['rate']),
@@ -435,6 +459,11 @@ class Master_model extends CI_Model {
             'destination_country_id' => intval($data['destination_country_id']),
             'service_type'           => trim($data['service_type']),
             'shipment_type'          => trim($data['shipment_type']),
+            'shrt_code'              => (isset($data['shrt_code']) && trim($data['shrt_code']) !== '') ? trim($data['shrt_code']) : NULL,
+            'zone'                   => (isset($data['zone']) && trim($data['zone']) !== '') ? trim($data['zone']) : NULL,
+            'postal_code'            => (isset($data['postal_code']) && trim($data['postal_code']) !== '') ? trim($data['postal_code']) : NULL,
+            'state'                  => (isset($data['state']) && trim($data['state']) !== '') ? trim($data['state']) : NULL,
+            'city'                   => (isset($data['city']) && trim($data['city']) !== '') ? trim($data['city']) : NULL,
             'courier_partner_id'     => intval($data['courier_partner_id']),
             'weight'                 => floatval($data['weight']),
             'rate'                   => floatval($data['rate']),
@@ -536,6 +565,11 @@ class Master_model extends CI_Model {
             $country_input = trim($row['destination_country'] ?? '');
             $service_type  = trim($row['service_type'] ?? '');
             $shipment_type = trim($row['shipment_type'] ?? '');
+            $shrt_code     = trim($row['shrt_code'] ?? '');
+            $zone          = trim($row['zone'] ?? '');
+            $postal_code   = trim($row['postal_code'] ?? '');
+            $state         = trim($row['state'] ?? '');
+            $city          = trim($row['city'] ?? '');
             $partner_input = trim($row['courier_partner'] ?? '');
             $weight_input  = trim($row['weight'] ?? '');
             $rate_input    = trim($row['rate'] ?? '');
@@ -596,10 +630,15 @@ class Master_model extends CI_Model {
             if ($existing) {
                 if ($strategy === 'update') {
                     $this->db->where('id', $existing->id)->update('shipping_rates_v2', array(
-                        'rate'       => $rate,
-                        'status'     => $status,
-                        'deleted_at' => NULL,
-                        'updated_at' => date('Y-m-d H:i:s')
+                        'shrt_code'   => ($shrt_code !== '') ? $shrt_code : NULL,
+                        'zone'        => ($zone !== '') ? $zone : NULL,
+                        'postal_code' => ($postal_code !== '') ? $postal_code : NULL,
+                        'state'       => ($state !== '') ? $state : NULL,
+                        'city'        => ($city !== '') ? $city : NULL,
+                        'rate'        => $rate,
+                        'status'      => $status,
+                        'deleted_at'  => NULL,
+                        'updated_at'  => date('Y-m-d H:i:s')
                     ));
                     $updated++;
                 } else {
@@ -611,6 +650,11 @@ class Master_model extends CI_Model {
                     'courier_partner_id'     => $partner_id,
                     'service_type'           => $service_type,
                     'shipment_type'          => $shipment_type,
+                    'shrt_code'              => ($shrt_code !== '') ? $shrt_code : NULL,
+                    'zone'                   => ($zone !== '') ? $zone : NULL,
+                    'postal_code'            => ($postal_code !== '') ? $postal_code : NULL,
+                    'state'                  => ($state !== '') ? $state : NULL,
+                    'city'                   => ($city !== '') ? $city : NULL,
                     'weight'                 => $weight,
                     'rate'                   => $rate,
                     'status'                 => $status,

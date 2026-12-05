@@ -554,6 +554,11 @@ class Masters extends CI_Controller {
         $this->form_validation->set_rules('courier_partner_id', 'Courier Partner', 'required|numeric');
         $this->form_validation->set_rules('service_type', 'Service Type', 'required|trim');
         $this->form_validation->set_rules('shipment_type', 'Shipment Type', 'required|trim');
+        $this->form_validation->set_rules('shrt_code', 'Short Code', 'trim');
+        $this->form_validation->set_rules('zone', 'Zone', 'trim');
+        $this->form_validation->set_rules('postal_code', 'Postal Code', 'trim');
+        $this->form_validation->set_rules('state', 'State', 'trim');
+        $this->form_validation->set_rules('city', 'City', 'trim');
         $this->form_validation->set_rules('weight', 'Weight (kg)', 'required|numeric');
         $this->form_validation->set_rules('rate', 'Rate (INR)', 'required|numeric');
 
@@ -576,6 +581,11 @@ class Masters extends CI_Controller {
         $this->form_validation->set_rules('courier_partner_id', 'Courier Partner', 'required|numeric');
         $this->form_validation->set_rules('service_type', 'Service Type', 'required|trim');
         $this->form_validation->set_rules('shipment_type', 'Shipment Type', 'required|trim');
+        $this->form_validation->set_rules('shrt_code', 'Short Code', 'trim');
+        $this->form_validation->set_rules('zone', 'Zone', 'trim');
+        $this->form_validation->set_rules('postal_code', 'Postal Code', 'trim');
+        $this->form_validation->set_rules('state', 'State', 'trim');
+        $this->form_validation->set_rules('city', 'City', 'trim');
         $this->form_validation->set_rules('weight', 'Weight (kg)', 'required|numeric');
         $this->form_validation->set_rules('rate', 'Rate (INR)', 'required|numeric');
 
@@ -651,10 +661,15 @@ class Masters extends CI_Controller {
             'A1' => 'Destination Country',
             'B1' => 'Service Type',
             'C1' => 'Shipment Type',
-            'D1' => 'Courier Partner',
-            'E1' => 'Weight (kg)',
-            'F1' => 'Rate (INR)',
-            'G1' => 'Status'
+            'D1' => 'shrt_code',
+            'E1' => 'zone',
+            'F1' => 'postal_code',
+            'G1' => 'state',
+            'H1' => 'city',
+            'I1' => 'Courier Partner',
+            'J1' => 'Weight (kg)',
+            'K1' => 'Rate (INR)',
+            'L1' => 'Status'
         );
 
         foreach ($headers as $cell => $val) {
@@ -670,21 +685,26 @@ class Masters extends CI_Controller {
             ),
             'alignment' => array('horizontal' => PHPExcel_Style_Alignment::HORIZONTAL_CENTER)
         );
-        $sheet->getStyle('A1:G1')->applyFromArray($headerStyle);
+        $sheet->getStyle('A1:L1')->applyFromArray($headerStyle);
 
         $row_num = 2;
         foreach ($records as $r) {
             $sheet->setCellValueExplicit('A' . $row_num, $r['destination_country'], PHPExcel_Cell_DataType::TYPE_STRING);
             $sheet->setCellValueExplicit('B' . $row_num, $r['service_type'], PHPExcel_Cell_DataType::TYPE_STRING);
             $sheet->setCellValueExplicit('C' . $row_num, $r['shipment_type'], PHPExcel_Cell_DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit('D' . $row_num, $r['courier_partner_name'], PHPExcel_Cell_DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit('E' . $row_num, number_format($r['weight'], 3, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
-            $sheet->setCellValueExplicit('F' . $row_num, number_format($r['rate'], 2, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
-            $sheet->setCellValueExplicit('G' . $row_num, $r['status'], PHPExcel_Cell_DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('D' . $row_num, isset($r['shrt_code']) ? (string)$r['shrt_code'] : '', PHPExcel_Cell_DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('E' . $row_num, isset($r['zone']) ? (string)$r['zone'] : '', PHPExcel_Cell_DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('F' . $row_num, isset($r['postal_code']) ? (string)$r['postal_code'] : '', PHPExcel_Cell_DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('G' . $row_num, isset($r['state']) ? (string)$r['state'] : '', PHPExcel_Cell_DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('H' . $row_num, isset($r['city']) ? (string)$r['city'] : '', PHPExcel_Cell_DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('I' . $row_num, $r['courier_partner_name'], PHPExcel_Cell_DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('J' . $row_num, number_format($r['weight'], 3, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('K' . $row_num, number_format($r['rate'], 2, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('L' . $row_num, $r['status'], PHPExcel_Cell_DataType::TYPE_STRING);
             $row_num++;
         }
 
-        foreach (range('A', 'G') as $col) {
+        foreach (range('A', 'L') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
@@ -713,10 +733,15 @@ class Masters extends CI_Controller {
             'A1' => 'Destination Country',
             'B1' => 'Service Type',
             'C1' => 'Shipment Type',
-            'D1' => 'Courier Partner',
-            'E1' => 'Weight (kg)',
-            'F1' => 'Rate (INR)',
-            'G1' => 'Status'
+            'D1' => 'shrt_code',
+            'E1' => 'zone',
+            'F1' => 'postal_code',
+            'G1' => 'state',
+            'H1' => 'city',
+            'I1' => 'Courier Partner',
+            'J1' => 'Weight (kg)',
+            'K1' => 'Rate (INR)',
+            'L1' => 'Status'
         );
 
         foreach ($headers as $cell => $val) {
@@ -732,15 +757,15 @@ class Masters extends CI_Controller {
             ),
             'alignment' => array('horizontal' => PHPExcel_Style_Alignment::HORIZONTAL_CENTER)
         );
-        $sheet->getStyle('A1:G1')->applyFromArray($headerStyle);
+        $sheet->getStyle('A1:L1')->applyFromArray($headerStyle);
 
         // Sample dummy data
         $sample_rows = array(
-            array('United States', 'Express', 'Documents (Paper / Files)', 'DHL Express', '0.500', '1450.00', 'Active'),
-            array('United States', 'Express', 'Documents (Paper / Files)', 'DHL Express', '1.000', '2150.00', 'Active'),
-            array('United States', 'Economy', 'Non-Documents (Commercial Goods / Parcels)', 'FedEx', '1.000', '2200.00', 'Active'),
-            array('United Kingdom', 'Express', 'Documents (Paper / Files)', 'DHL Express', '0.500', '1350.00', 'Active'),
-            array('United Arab Emirates', 'Express', 'Non-Documents (Commercial Goods / Parcels)', 'Aramex', '1.000', '1750.00', 'Active')
+            array('United States', 'Express', 'Documents (Paper / Files)', 'US-Z1', 'Zone 1', '10001', 'New York', 'New York City', 'DHL Express', '0.500', '1450.00', 'Active'),
+            array('United States', 'Express', 'Documents (Paper / Files)', 'US-Z1', 'Zone 1', '10001', 'New York', 'New York City', 'DHL Express', '1.000', '2150.00', 'Active'),
+            array('United States', 'Economy', 'Non-Documents (Commercial Goods / Parcels)', '', 'Zone 2', '90001', 'California', 'Los Angeles', 'FedEx', '1.000', '2200.00', 'Active'),
+            array('United Kingdom', 'Express', 'Documents (Paper / Files)', 'UK-LON', 'Zone A', 'SW1A', 'London', 'London', 'DHL Express', '0.500', '1350.00', 'Active'),
+            array('United Arab Emirates', 'Express', 'Non-Documents (Commercial Goods / Parcels)', 'UAE-DXB', 'Zone 1', '', 'Dubai', 'Dubai', 'Aramex', '1.000', '1750.00', 'Active')
         );
 
         $row_idx = 2;
@@ -749,13 +774,18 @@ class Masters extends CI_Controller {
             $sheet->setCellValueExplicit('B' . $row_idx, $row[1], PHPExcel_Cell_DataType::TYPE_STRING);
             $sheet->setCellValueExplicit('C' . $row_idx, $row[2], PHPExcel_Cell_DataType::TYPE_STRING);
             $sheet->setCellValueExplicit('D' . $row_idx, $row[3], PHPExcel_Cell_DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit('E' . $row_idx, $row[4], PHPExcel_Cell_DataType::TYPE_NUMERIC);
-            $sheet->setCellValueExplicit('F' . $row_idx, $row[5], PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('E' . $row_idx, $row[4], PHPExcel_Cell_DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('F' . $row_idx, $row[5], PHPExcel_Cell_DataType::TYPE_STRING);
             $sheet->setCellValueExplicit('G' . $row_idx, $row[6], PHPExcel_Cell_DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('H' . $row_idx, $row[7], PHPExcel_Cell_DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('I' . $row_idx, $row[8], PHPExcel_Cell_DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('J' . $row_idx, $row[9], PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('K' . $row_idx, $row[10], PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('L' . $row_idx, $row[11], PHPExcel_Cell_DataType::TYPE_STRING);
             $row_idx++;
         }
 
-        foreach (range('A', 'G') as $col) {
+        foreach (range('A', 'L') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
@@ -798,13 +828,18 @@ class Masters extends CI_Controller {
 
             $records = array();
             for ($r = 2; $r <= $highestRow; $r++) {
-                $country = trim((string)$sheet->getCell('A' . $r)->getValue());
-                $service = trim((string)$sheet->getCell('B' . $r)->getValue());
-                $shipment = trim((string)$sheet->getCell('C' . $r)->getValue());
-                $partner = trim((string)$sheet->getCell('D' . $r)->getValue());
-                $weight  = trim((string)$sheet->getCell('E' . $r)->getValue());
-                $rate    = trim((string)$sheet->getCell('F' . $r)->getValue());
-                $status  = trim((string)$sheet->getCell('G' . $r)->getValue());
+                $country     = trim((string)$sheet->getCell('A' . $r)->getValue());
+                $service     = trim((string)$sheet->getCell('B' . $r)->getValue());
+                $shipment    = trim((string)$sheet->getCell('C' . $r)->getValue());
+                $shrt_code   = trim((string)$sheet->getCell('D' . $r)->getValue());
+                $zone        = trim((string)$sheet->getCell('E' . $r)->getValue());
+                $postal_code = trim((string)$sheet->getCell('F' . $r)->getValue());
+                $state       = trim((string)$sheet->getCell('G' . $r)->getValue());
+                $city        = trim((string)$sheet->getCell('H' . $r)->getValue());
+                $partner     = trim((string)$sheet->getCell('I' . $r)->getValue());
+                $weight      = trim((string)$sheet->getCell('J' . $r)->getValue());
+                $rate        = trim((string)$sheet->getCell('K' . $r)->getValue());
+                $status      = trim((string)$sheet->getCell('L' . $r)->getValue());
 
                 if (empty($country) && empty($partner) && empty($weight)) {
                     continue;
@@ -814,6 +849,11 @@ class Masters extends CI_Controller {
                     'destination_country' => $country,
                     'service_type'        => $service,
                     'shipment_type'       => $shipment,
+                    'shrt_code'           => $shrt_code,
+                    'zone'                => $zone,
+                    'postal_code'         => $postal_code,
+                    'state'               => $state,
+                    'city'                => $city,
                     'courier_partner'     => $partner,
                     'weight'              => $weight,
                     'rate'                => $rate,

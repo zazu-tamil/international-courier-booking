@@ -158,6 +158,11 @@
               <th>Courier Partner</th>
               <th>Service Type</th>
               <th>Shipment Type</th>
+              <th>Short Code</th>
+              <th>Zone</th>
+              <th>Postal Code</th>
+              <th>State</th>
+              <th>City</th>
               <th style="text-align: right;">Weight (kg)</th>
               <th style="text-align: right;">Rate (INR)</th>
               <th style="text-align: center; width: 90px;">Status</th>
@@ -196,6 +201,11 @@
                     <?php endif; ?>
                     <span style="font-size: 12px; margin-left: 3px;"><?php echo htmlspecialchars($r->shipment_type); ?></span>
                   </td>
+                  <td style="vertical-align: middle;"><?php echo !empty($r->shrt_code) ? htmlspecialchars($r->shrt_code) : '<span class="text-muted">-</span>'; ?></td>
+                  <td style="vertical-align: middle;"><?php echo !empty($r->zone) ? htmlspecialchars($r->zone) : '<span class="text-muted">-</span>'; ?></td>
+                  <td style="vertical-align: middle;"><?php echo !empty($r->postal_code) ? htmlspecialchars($r->postal_code) : '<span class="text-muted">-</span>'; ?></td>
+                  <td style="vertical-align: middle;"><?php echo !empty($r->state) ? htmlspecialchars($r->state) : '<span class="text-muted">-</span>'; ?></td>
+                  <td style="vertical-align: middle;"><?php echo !empty($r->city) ? htmlspecialchars($r->city) : '<span class="text-muted">-</span>'; ?></td>
                   <td style="text-align: right; vertical-align: middle; font-weight: 600;">
                     <code><?php echo number_format($r->weight, 3); ?> kg</code>
                   </td>
@@ -232,7 +242,7 @@
               <?php endforeach; ?>
             <?php else: ?>
               <tr>
-                <td colspan="9" class="text-center" style="padding: 30px; color: #888;">
+                <td colspan="14" class="text-center" style="padding: 30px; color: #888;">
                   <i class="fa fa-folder-open-o fa-3x" style="color: #ccc; margin-bottom: 10px; display: block;"></i>
                   <strong>No shipping rates found matching the selected criteria.</strong><br>
                   <span style="font-size: 12px;">Click "Add New Rate" or "Import Excel / CSV" to populate the rate matrix.</span>
@@ -302,6 +312,32 @@
               <option value="Non-Documents (Commercial Goods / Parcels)">Non-Documents (Commercial Goods / Parcels)</option>
               <option value="Non Documents ( Non Commercial Goods )">Non Documents ( Non Commercial Goods )</option>
             </select>
+          </div>
+
+          <div class="row">
+            <div class="col-md-4 form-group">
+              <label>Short Code (shrt_code)</label>
+              <input type="text" name="shrt_code" class="form-control" placeholder="e.g. US-Z1">
+            </div>
+            <div class="col-md-4 form-group">
+              <label>Zone</label>
+              <input type="text" name="zone" class="form-control" placeholder="e.g. Zone 1">
+            </div>
+            <div class="col-md-4 form-group">
+              <label>Postal Code</label>
+              <input type="text" name="postal_code" class="form-control" placeholder="e.g. 10001">
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="col-md-6 form-group">
+              <label>State</label>
+              <input type="text" name="state" class="form-control" placeholder="e.g. New York">
+            </div>
+            <div class="col-md-6 form-group">
+              <label>City</label>
+              <input type="text" name="city" class="form-control" placeholder="e.g. New York City">
+            </div>
           </div>
 
           <div class="row">
@@ -402,6 +438,32 @@
           </div>
 
           <div class="row">
+            <div class="col-md-4 form-group">
+              <label>Short Code (shrt_code)</label>
+              <input type="text" name="shrt_code" id="edit_shrt_code" class="form-control" placeholder="e.g. US-Z1">
+            </div>
+            <div class="col-md-4 form-group">
+              <label>Zone</label>
+              <input type="text" name="zone" id="edit_zone" class="form-control" placeholder="e.g. Zone 1">
+            </div>
+            <div class="col-md-4 form-group">
+              <label>Postal Code</label>
+              <input type="text" name="postal_code" id="edit_postal_code" class="form-control" placeholder="e.g. 10001">
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="col-md-6 form-group">
+              <label>State</label>
+              <input type="text" name="state" id="edit_state" class="form-control" placeholder="e.g. New York">
+            </div>
+            <div class="col-md-6 form-group">
+              <label>City</label>
+              <input type="text" name="city" id="edit_city" class="form-control" placeholder="e.g. New York City">
+            </div>
+          </div>
+
+          <div class="row">
             <div class="col-md-6 form-group">
               <label>Weight (kg) <span class="text-danger">*</span></label>
               <div class="input-group">
@@ -460,6 +522,11 @@
               <li><strong>Destination Country</strong> (e.g. <code>United States</code> or code <code>US</code>)</li>
               <li><strong>Service Type</strong> (e.g. <code>Express</code>, <code>Economy</code>)</li>
               <li><strong>Shipment Type</strong> (e.g. <code>Documents (Paper / Files)</code>)</li>
+              <li><strong>shrt_code</strong> (Optional, e.g. <code>US-Z1</code>)</li>
+              <li><strong>zone</strong> (Optional, e.g. <code>Zone 1</code>)</li>
+              <li><strong>postal_code</strong> (Optional, e.g. <code>10001</code>)</li>
+              <li><strong>state</strong> (Optional, e.g. <code>New York</code>)</li>
+              <li><strong>city</strong> (Optional, e.g. <code>New York City</code>)</li>
               <li><strong>Courier Partner</strong> (e.g. <code>DHL Express</code>, <code>FedEx</code>)</li>
               <li><strong>Weight</strong> in kg (e.g. <code>0.500</code>, <code>1.000</code>)</li>
               <li><strong>Rate</strong> in INR (e.g. <code>1450.00</code>)</li>
@@ -524,9 +591,9 @@ $(document).ready(function() {
     "destroy": true,
     "pageLength": 25,
     "lengthMenu": [[10, 25, 50, 100, 250, -1], [10, 25, 50, 100, 250, "All"]],
-    "order": [[1, "asc"], [2, "asc"], [5, "asc"]],
+    "order": [[1, "asc"], [2, "asc"], [10, "asc"]],
     "columnDefs": [
-      { "targets": [0, 7, 8], "orderable": false }
+      { "targets": [0, 12, 13], "orderable": false }
     ],
     "language": {
       "search": "_INPUT_",
@@ -555,6 +622,11 @@ $(document).ready(function() {
           $('#edit_courier_partner_id').val(d.courier_partner_id);
           $('#edit_service_type').val(d.service_type);
           $('#edit_shipment_type').val(d.shipment_type);
+          $('#edit_shrt_code').val(d.shrt_code || '');
+          $('#edit_zone').val(d.zone || '');
+          $('#edit_postal_code').val(d.postal_code || '');
+          $('#edit_state').val(d.state || '');
+          $('#edit_city').val(d.city || '');
           $('#edit_weight').val(parseFloat(d.weight).toFixed(3));
           $('#edit_rate').val(parseFloat(d.rate).toFixed(2));
           $('#edit_status').val(d.status);
