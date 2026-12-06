@@ -150,7 +150,7 @@
       </a>
       <div class="navbar-custom-menu">
         <ul class="nav navbar-nav">
-          <?php if ($this->uri->segment(1) == 'dashboard' || empty($this->uri->segment(1))): ?>
+          <?php if ($this->session->userdata('role_id') == 1 && ($this->uri->segment(1) == 'dashboard' || empty($this->uri->segment(1)))): ?>
           <li>
             <a href="javascript:void(0);" id="navRateCalcBtn" class="btn-trigger-rate-calc" onclick="openRateCalculatorModal(event);" title="Open International Rate Calculator" style="font-weight: 600;">
               <i class="fa fa-calculator text-yellow" style="margin-right: 4px;"></i> <span class="hidden-xs">Rate Calculator</span>
@@ -338,8 +338,8 @@
   </footer>
 </div>
 
-<!-- Load International Rate Calculator Modal Partial directly under body to avoid AdminLTE z-index/stacking context issues -->
-<?php if (isset($countries) && !empty($countries)): ?>
+<!-- Load International Rate Calculator Modal Partial directly under body to avoid AdminLTE z-index/stacking context issues (Super Admin only) -->
+<?php if ($this->session->userdata('role_id') == 1 && isset($countries) && !empty($countries)): ?>
   <?php $this->load->view('dashboard/rate_calculator_modal'); ?>
 <?php endif; ?>
 

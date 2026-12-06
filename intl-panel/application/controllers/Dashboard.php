@@ -17,10 +17,12 @@ class Dashboard extends CI_Controller {
         $role_id = $this->session->userdata('role_id');
         $data['page_title'] = 'Dashboard';
 
-        // Load Master Data for International Rate Calculator Modal
-        $data['countries']        = $this->Master_model->get_countries();
-        $data['courier_partners'] = $this->Master_model->get_courier_partners();
-        $data['service_types']    = $this->Master_model->get_service_types();
+        // Load Master Data for International Rate Calculator Modal (Super Admin only)
+        if ($role_id == 1) {
+            $data['countries']        = $this->Master_model->get_countries();
+            $data['courier_partners'] = $this->Master_model->get_courier_partners();
+            $data['service_types']    = $this->Master_model->get_service_types();
+        }
 
         if ($role_id == 4) {
             // Customer Dashboard
@@ -395,6 +397,17 @@ class Dashboard extends CI_Controller {
      * AJAX endpoint for International Rate Calculator Modal on Dashboard
      */
     public function calculate_rate_ajax() {
+        if ($this->session->userdata('role_id') != 1) {
+            $this->output
+                ->set_status_header(403)
+                ->set_content_type('application/json')
+                ->set_output(json_encode(array(
+                    'status'  => 'error',
+                    'message' => 'Access Denied. Only Super Admin can use the Rate Calculator.'
+                )));
+            return;
+        }
+
         $dest_id       = intval($this->input->post('destination_country_id'));
         $shipment_type = $this->input->post('shipment_type') ?: 'Non-Documents';
         $actual_weight = floatval($this->input->post('actual_weight'));
@@ -406,6 +419,9 @@ class Dashboard extends CI_Controller {
         $transit_mode  = $this->input->post('transit_mode') ?: 'All';
         $pincode       = trim($this->input->post('pincode'));
         $city          = trim($this->input->post('city'));
+        $shrt_code     = trim($this->input->post('shrt_code'));
+        $zone          = trim($this->input->post('zone'));
+        $state         = trim($this->input->post('state'));
 
         if (!$dest_id) {
             $this->output
@@ -434,7 +450,10 @@ class Dashboard extends CI_Controller {
             $service_type,
             $pincode,
             $city,
-            $transit_mode
+            $transit_mode,
+            $shrt_code,
+            $zone,
+            $state
         );
 
         if ($result['status'] === 'success') {
@@ -461,6 +480,18 @@ class Dashboard extends CI_Controller {
      * Returns matching ODA postal codes and cities based on destination country and typed characters
      */
     public function oda_suggestions_ajax() {
+        if ($this->session->userdata('role_id') != 1) {
+            $this->output
+                ->set_status_header(403)
+                ->set_content_type('application/json')
+                ->set_output(json_encode(array(
+                    'status'  => 'error',
+                    'message' => 'Access Denied. Only Super Admin can access Rate Calculator ODA suggestions.',
+                    'items'   => array()
+                )));
+            return;
+        }
+
         $country_id   = intval($this->input->get_post('country_id'));
         $q            = trim($this->input->get_post('q'));
         $type         = trim($this->input->get_post('type')) ?: 'all';

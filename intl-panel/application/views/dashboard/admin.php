@@ -1,3 +1,4 @@
+<?php if ($this->session->userdata('role_id') == 1): ?>
 <!-- International Rate Calculator Quick Action Banner -->
 <div class="row" style="margin-bottom: 20px;">
   <div class="col-md-12">
@@ -23,6 +24,7 @@
     </div>
   </div>
 </div>
+<?php endif; ?>
 
 <!-- Info boxes -->
 <div class="row">

@@ -2162,7 +2162,10 @@ class Master_model extends CI_Model {
     /**
      * Calculate International Rate Options for Dashboard Modal Calculator
      */
-    public function calculate_international_rate_options($dest_id, $weight, $shipment_type = 'Documents', $partner_id = 0, $service_type = 'All', $pincode = '', $city = '', $transit_mode = 'All') {
+    public function calculate_international_rate_options($dest_id, $weight, $shipment_type = 'Documents', $partner_id = 0, $service_type = 'All', $pincode = '', $city = '', $transit_mode = 'All', $shrt_code = '', $zone = '', $state = '') {
+        $this->ensure_rates_v2_schema();
+        $this->ensure_partners_schema();
+
         $country_query = $this->db->get_where('countries', array('id' => intval($dest_id)));
         $country = ($country_query && is_object($country_query) && $country_query->num_rows() > 0) ? $country_query->row() : NULL;
         if (!$country) {
@@ -2174,8 +2177,14 @@ class Master_model extends CI_Model {
             $weight = 0.500;
         }
 
-        // Query active rates in shipping_rates_v2
-        $this->db->select('r.*, p.partner_name');
+        $shrt_code = trim((string)$shrt_code);
+        $zone      = trim((string)$zone);
+        $pincode   = trim((string)$pincode);
+        $state     = trim((string)$state);
+        $city      = trim((string)$city);
+
+        // Query active rates in shipping_rates_v2 along with partner field flags
+        $this->db->select('r.*, p.partner_name, p.shrt_code as partner_uses_shrt_code, p.zone as partner_uses_zone, p.postal_code as partner_uses_postal_code, p.state as partner_uses_state, p.city as partner_uses_city');
         $this->db->from('shipping_rates_v2 r');
         $this->db->join('courier_partners p', 'p.id = r.courier_partner_id');
         $this->db->where('r.destination_country_id', intval($dest_id));
@@ -2214,6 +2223,56 @@ class Master_model extends CI_Model {
         $quotes = array();
 
         foreach ($grouped as $key => $rates_list) {
+            // Filter slabs based on courier_partners flags (shrt_code, zone, postal_code, state, city)
+            $sample = $rates_list[0];
+            $active_filters = array();
+            if (!empty($sample->partner_uses_shrt_code) && $shrt_code !== '') {
+                $active_filters['shrt_code'] = $shrt_code;
+            }
+            if (!empty($sample->partner_uses_zone) && $zone !== '') {
+                $active_filters['zone'] = $zone;
+            }
+            if (!empty($sample->partner_uses_postal_code) && $pincode !== '') {
+                $active_filters['postal_code'] = $pincode;
+            }
+            if (!empty($sample->partner_uses_state) && $state !== '') {
+                $active_filters['state'] = $state;
+            }
+            if (!empty($sample->partner_uses_city) && $city !== '') {
+                $active_filters['city'] = $city;
+            }
+
+            if (!empty($active_filters)) {
+                $exact_matches = array_values(array_filter($rates_list, function($slab) use ($active_filters) {
+                    foreach ($active_filters as $col => $val) {
+                        $slab_val = isset($slab->$col) ? trim((string)$slab->$col) : '';
+                        if ($slab_val === '' || strcasecmp($slab_val, $val) !== 0) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }));
+
+                if (!empty($exact_matches)) {
+                    $rates_list = $exact_matches;
+                } else {
+                    // Fallback to generic slabs where the enabled filter columns are empty/NULL
+                    $generic_matches = array_values(array_filter($rates_list, function($slab) use ($active_filters) {
+                        foreach ($active_filters as $col => $val) {
+                            $slab_val = isset($slab->$col) ? trim((string)$slab->$col) : '';
+                            if ($slab_val !== '') {
+                                return false;
+                            }
+                        }
+                        return true;
+                    }));
+                    if (empty($generic_matches)) {
+                        continue;
+                    }
+                    $rates_list = $generic_matches;
+                }
+            }
+
             // Sort slabs by weight ascending
             usort($rates_list, function($a, $b) {
                 return floatval($a->weight) <=> floatval($b->weight);
@@ -2235,6 +2294,7 @@ class Master_model extends CI_Model {
             $base_rate = 0.00;
             $slab_weight = 0.00;
             $is_extrapolated = FALSE;
+            $applied_slab = $matched_slab;
 
             if ($matched_slab) {
                 $base_rate = floatval($matched_slab->rate);
@@ -2242,6 +2302,7 @@ class Master_model extends CI_Model {
             } else {
                 // Weight exceeds max configured slab: take highest available slab and extrapolate proportionally
                 $max_slab = end($rates_list);
+                $applied_slab = $max_slab;
                 $slab_w = floatval($max_slab->weight);
                 $slab_r = floatval($max_slab->rate);
                 if ($slab_w > 0) {
@@ -2285,7 +2346,12 @@ class Master_model extends CI_Model {
                 'oda_note'           => $oda_note,
                 'is_non_deliverable' => $is_non_deliverable,
                 'total_charges'      => round($total, 2),
-                'transit_estimate'   => (strtolower($service_type_curr) === 'express') ? '2 - 4 Business Days' : '5 - 8 Business Days'
+                'transit_estimate'   => (strtolower($service_type_curr) === 'express') ? '2 - 4 Business Days' : '5 - 8 Business Days',
+                'shrt_code'          => ($applied_slab && !empty($applied_slab->shrt_code)) ? $applied_slab->shrt_code : '',
+                'zone'               => ($applied_slab && !empty($applied_slab->zone)) ? $applied_slab->zone : '',
+                'postal_code'        => ($applied_slab && !empty($applied_slab->postal_code)) ? $applied_slab->postal_code : '',
+                'state'              => ($applied_slab && !empty($applied_slab->state)) ? $applied_slab->state : '',
+                'city'               => ($applied_slab && !empty($applied_slab->city)) ? $applied_slab->city : ''
             );
         }
 

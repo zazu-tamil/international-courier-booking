@@ -179,7 +179,14 @@
                         <option value="0">All Carriers (Compare)</option>
                         <?php if (!empty($courier_partners)): ?>
                           <?php foreach ($courier_partners as $p): ?>
-                            <option value="<?php echo $p->id; ?>"><?php echo htmlspecialchars($p->partner_name); ?></option>
+                            <option value="<?php echo $p->id; ?>"
+                                    data-shrt_code="<?php echo !empty($p->shrt_code) ? 1 : 0; ?>"
+                                    data-zone="<?php echo !empty($p->zone) ? 1 : 0; ?>"
+                                    data-postal_code="<?php echo !empty($p->postal_code) ? 1 : 0; ?>"
+                                    data-state="<?php echo !empty($p->state) ? 1 : 0; ?>"
+                                    data-city="<?php echo !empty($p->city) ? 1 : 0; ?>">
+                              <?php echo htmlspecialchars($p->partner_name); ?>
+                            </option>
                           <?php endforeach; ?>
                         <?php endif; ?>
                       </select>
@@ -205,6 +212,24 @@
                         <option value="courier">Courier</option>
                         <option value="commercial">Commercial</option>
                       </select>
+                    </div>
+                  </div>
+
+                  <!-- Partner-Specific Rate Fields (shrt_code, zone, state) -->
+                  <div id="calc_partner_rate_fields" class="form-group" style="display: none; margin-bottom: 12px;">
+                    <label style="font-weight: 600; font-size: 11px; color: #475569; text-transform: uppercase;">
+                      Partner Rate Filters <span class="text-muted" style="font-weight: normal; text-transform: none;">(Based on Partner Config)</span>
+                    </label>
+                    <div class="row" style="margin: 0 -4px;">
+                      <div class="col-xs-4 calc-pf-wrap" id="wrap_calc_shrt_code" style="padding: 0 4px; display: none; margin-bottom: 6px;">
+                        <input type="text" id="calc_shrt_code" class="form-control input-sm" placeholder="Short Code">
+                      </div>
+                      <div class="col-xs-4 calc-pf-wrap" id="wrap_calc_zone" style="padding: 0 4px; display: none; margin-bottom: 6px;">
+                        <input type="text" id="calc_zone" class="form-control input-sm" placeholder="Zone">
+                      </div>
+                      <div class="col-xs-4 calc-pf-wrap" id="wrap_calc_state" style="padding: 0 4px; display: none; margin-bottom: 6px;">
+                        <input type="text" id="calc_state" class="form-control input-sm" placeholder="State">
+                      </div>
                     </div>
                   </div>
 
@@ -409,6 +434,7 @@
     }
     $('#calc_actual_weight').val('0.500');
     window.updateChargeableWeightLive();
+    updatePartnerRateFieldsVisibility();
     $('#calc_state_initial').show();
     $('#calc_state_loading').hide();
     $('#calc_state_results').hide();
@@ -547,6 +573,9 @@
     var transitMode = $('#calc_transit_mode').val() || 'All';
     var pincode = $('#calc_pincode').val() || '';
     var city = $('#calc_city').val() || '';
+    var shrtCode = $('#calc_shrt_code').val() || '';
+    var zone = $('#calc_zone').val() || '';
+    var state = $('#calc_state').val() || '';
 
     $('#calc_state_initial').hide();
     $('#calc_state_empty').hide();
@@ -565,7 +594,10 @@
       service_type: serviceType,
       transit_mode: transitMode,
       pincode: pincode,
-      city: city
+      city: city,
+      shrt_code: shrtCode,
+      zone: zone,
+      state: state
     };
     postData[csrfTokenName] = currentCsrfHash;
 
@@ -650,6 +682,14 @@
 
       var serviceBadgeClass = (q.service_type.toLowerCase() === 'express') ? 'label-warning' : 'label-primary';
 
+      var metaTags = [];
+      if (q.shrt_code) metaTags.push('<span class="label label-default" style="font-size: 9px; margin-right: 3px;">Code: ' + escapeHtml(q.shrt_code) + '</span>');
+      if (q.zone) metaTags.push('<span class="label label-default" style="font-size: 9px; margin-right: 3px;">Zone: ' + escapeHtml(q.zone) + '</span>');
+      if (q.postal_code) metaTags.push('<span class="label label-default" style="font-size: 9px; margin-right: 3px;">PIN: ' + escapeHtml(q.postal_code) + '</span>');
+      if (q.state) metaTags.push('<span class="label label-default" style="font-size: 9px; margin-right: 3px;">State: ' + escapeHtml(q.state) + '</span>');
+      if (q.city) metaTags.push('<span class="label label-default" style="font-size: 9px; margin-right: 3px;">City: ' + escapeHtml(q.city) + '</span>');
+      var metaHtml = metaTags.length ? '<div style="margin-top: 4px;">' + metaTags.join('') + '</div>' : '';
+
       // Book URL with parameters prefilled
       var bookUrl = '<?php echo site_url("shipments/book"); ?>' + 
                     '?dest=' + destId + 
@@ -675,6 +715,7 @@
                   '<span class="label ' + serviceBadgeClass + '" style="font-size: 10px; margin-right: 4px;">' + q.service_type + '</span>' +
                   '<span style="color: #64748b; font-size: 11px;"><i class="fa fa-clock-o"></i> ' + q.transit_estimate + '</span>' +
                 '</div>' +
+                metaHtml +
               '</div>' +
 
               // Column 2: Cost Breakup Breakdown (Shipping charge & ODA charge only)
@@ -705,9 +746,48 @@
     $('#calc_state_results').slideDown();
   }
 
+  function updatePartnerRateFieldsVisibility() {
+    var partnerId = $('#calc_partner').val();
+    var showShrt = false, showZone = false, showState = false;
+
+    if (!partnerId || partnerId === '0') {
+      $('#calc_partner option').each(function() {
+        if ($(this).val() && $(this).val() !== '0') {
+          if ($(this).attr('data-shrt_code') == '1') showShrt = true;
+          if ($(this).attr('data-zone') == '1') showZone = true;
+          if ($(this).attr('data-state') == '1') showState = true;
+        }
+      });
+    } else {
+      var $opt = $('#calc_partner option:selected');
+      showShrt = ($opt.attr('data-shrt_code') == '1');
+      showZone = ($opt.attr('data-zone') == '1');
+      showState = ($opt.attr('data-state') == '1');
+    }
+
+    $('#wrap_calc_shrt_code').toggle(showShrt);
+    if (!showShrt) $('#calc_shrt_code').val('');
+
+    $('#wrap_calc_zone').toggle(showZone);
+    if (!showZone) $('#calc_zone').val('');
+
+    $('#wrap_calc_state').toggle(showState);
+    if (!showState) $('#calc_state').val('');
+
+    if (showShrt || showZone || showState) {
+      $('#calc_partner_rate_fields').show();
+    } else {
+      $('#calc_partner_rate_fields').hide();
+    }
+  }
+
   // Bind Select2 to modal when modal opens
   $(document).ready(function() {
+    updatePartnerRateFieldsVisibility();
+    $('#calc_partner').on('change', updatePartnerRateFieldsVisibility);
+
     $('#rateCalculatorModal').on('shown.bs.modal', function () {
+      updatePartnerRateFieldsVisibility();
       if ($.fn.select2) {
         $('#calc_dest_country').select2({
           dropdownParent: $('#rateCalculatorModal'),
