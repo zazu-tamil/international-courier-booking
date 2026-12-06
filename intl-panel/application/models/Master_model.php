@@ -226,7 +226,22 @@ class Master_model extends CI_Model {
     }
 
     // --- COURIER PARTNERS ---
+    public function ensure_partners_schema() {
+        static $checked = FALSE;
+        if ($checked) return;
+        $checked = TRUE;
+
+        $flag_cols = array('shrt_code', 'zone', 'postal_code', 'state', 'city');
+        foreach ($flag_cols as $col) {
+            $col_check = $this->db->query("SHOW COLUMNS FROM `courier_partners` LIKE '{$col}'");
+            if (!$col_check || $col_check->num_rows() == 0) {
+                $this->db->query("ALTER TABLE `courier_partners` ADD COLUMN `{$col}` TINYINT(1) NOT NULL DEFAULT 0 AFTER `service_types`");
+            }
+        }
+    }
+
     public function get_courier_partners($id = NULL) {
+        $this->ensure_partners_schema();
         if ($id) {
             return $this->db->get_where('courier_partners', array('id' => $id))->row();
         }
@@ -234,14 +249,39 @@ class Master_model extends CI_Model {
     }
 
     public function add_courier_partner($data) {
-        $result = $this->db->insert('courier_partners', $data);
-        $this->Audit_model->log_activity('Add Courier Partner', 'Partner: ' . $data['partner_name']);
+        $this->ensure_partners_schema();
+        $insert_data = array(
+            'partner_name'    => trim($data['partner_name']),
+            'api_credentials' => isset($data['api_credentials']) ? $data['api_credentials'] : NULL,
+            'tracking_url'    => isset($data['tracking_url']) ? trim($data['tracking_url']) : NULL,
+            'service_types'   => isset($data['service_types']) ? trim($data['service_types']) : NULL,
+            'shrt_code'       => !empty($data['shrt_code']) ? 1 : 0,
+            'zone'            => !empty($data['zone']) ? 1 : 0,
+            'postal_code'     => !empty($data['postal_code']) ? 1 : 0,
+            'state'           => !empty($data['state']) ? 1 : 0,
+            'city'            => !empty($data['city']) ? 1 : 0
+        );
+        $result = $this->db->insert('courier_partners', $insert_data);
+        $this->Audit_model->log_activity('Add Courier Partner', 'Partner: ' . $insert_data['partner_name']);
         return $result;
     }
 
     public function update_courier_partner($id, $data) {
+        $this->ensure_partners_schema();
+        $update_data = array(
+            'partner_name'    => trim($data['partner_name']),
+            'api_credentials' => isset($data['api_credentials']) ? $data['api_credentials'] : NULL,
+            'tracking_url'    => isset($data['tracking_url']) ? trim($data['tracking_url']) : NULL,
+            'service_types'   => isset($data['service_types']) ? trim($data['service_types']) : NULL,
+            'shrt_code'       => !empty($data['shrt_code']) ? 1 : 0,
+            'zone'            => !empty($data['zone']) ? 1 : 0,
+            'postal_code'     => !empty($data['postal_code']) ? 1 : 0,
+            'state'           => !empty($data['state']) ? 1 : 0,
+            'city'            => !empty($data['city']) ? 1 : 0,
+            'status'          => (!empty($data['status']) && in_array($data['status'], array('Active', 'Inactive'))) ? $data['status'] : 'Active'
+        );
         $this->db->where('id', $id);
-        $result = $this->db->update('courier_partners', $data);
+        $result = $this->db->update('courier_partners', $update_data);
         $this->Audit_model->log_activity('Update Courier Partner', 'Partner ID: ' . $id);
         return $result;
     }

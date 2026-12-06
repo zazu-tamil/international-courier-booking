@@ -16,6 +16,7 @@
               <th>API Credentials payload</th>
               <th>Tracking URL Schema</th>
               <th>Supported Service Types</th>
+              <th>Rate Fields</th>
               <th>Status</th>
               <th>Actions</th>
             </tr>
@@ -35,6 +36,29 @@
                   <?php endforeach; ?>
                 </td>
                 <td>
+                  <?php
+                    $flag_labels = array(
+                      'shrt_code'   => 'shrt_code',
+                      'zone'        => 'zone',
+                      'postal_code' => 'postal_code',
+                      'state'       => 'state',
+                      'city'        => 'city'
+                    );
+                    $has_flags = false;
+                    foreach ($flag_labels as $fk => $fl):
+                      if (!empty($p->$fk)):
+                        $has_flags = true;
+                  ?>
+                    <span class="label label-info" style="display: inline-block; margin-bottom: 2px;"><?php echo $fl; ?></span>
+                  <?php
+                      endif;
+                    endforeach;
+                    if (!$has_flags):
+                  ?>
+                    <span class="text-muted">-</span>
+                  <?php endif; ?>
+                </td>
+                <td>
                   <span class="label <?php echo ($p->status == 'Active') ? 'label-success' : 'label-danger'; ?>">
                     <?php echo $p->status; ?>
                   </span>
@@ -46,6 +70,11 @@
                           data-creds="<?php echo htmlspecialchars($p->api_credentials); ?>"
                           data-url="<?php echo $p->tracking_url; ?>"
                           data-services="<?php echo $p->service_types; ?>"
+                          data-shrt_code="<?php echo !empty($p->shrt_code) ? 1 : 0; ?>"
+                          data-zone="<?php echo !empty($p->zone) ? 1 : 0; ?>"
+                          data-postal_code="<?php echo !empty($p->postal_code) ? 1 : 0; ?>"
+                          data-state="<?php echo !empty($p->state) ? 1 : 0; ?>"
+                          data-city="<?php echo !empty($p->city) ? 1 : 0; ?>"
                           data-status="<?php echo $p->status; ?>"
                           data-toggle="modal" data-target="#editPartnerModal">
                     <i class="fa fa-pencil"></i> Edit
@@ -86,6 +115,14 @@
             <label>Service Types (Comma separated)</label>
             <input type="text" name="service_types" class="form-control" placeholder="Express, Economy, Standard" value="Express,Economy">
           </div>
+          <div class="form-group">
+            <label style="display: block;">Rate Fields</label>
+            <label class="checkbox-inline"><input type="checkbox" name="shrt_code" value="1"> shrt_code</label>
+            <label class="checkbox-inline"><input type="checkbox" name="zone" value="1"> zone</label>
+            <label class="checkbox-inline"><input type="checkbox" name="postal_code" value="1"> postal_code</label>
+            <label class="checkbox-inline"><input type="checkbox" name="state" value="1"> state</label>
+            <label class="checkbox-inline"><input type="checkbox" name="city" value="1"> city</label>
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
@@ -125,6 +162,14 @@
             <input type="text" name="service_types" id="edit_services" class="form-control">
           </div>
           <div class="form-group">
+            <label style="display: block;">Rate Fields</label>
+            <label class="checkbox-inline"><input type="checkbox" name="shrt_code" id="edit_shrt_code" value="1"> shrt_code</label>
+            <label class="checkbox-inline"><input type="checkbox" name="zone" id="edit_zone" value="1"> zone</label>
+            <label class="checkbox-inline"><input type="checkbox" name="postal_code" id="edit_postal_code" value="1"> postal_code</label>
+            <label class="checkbox-inline"><input type="checkbox" name="state" id="edit_state" value="1"> state</label>
+            <label class="checkbox-inline"><input type="checkbox" name="city" id="edit_city" value="1"> city</label>
+          </div>
+          <div class="form-group">
             <label>Status</label>
             <select name="status" id="edit_status" class="form-control">
               <option value="Active">Active</option>
@@ -156,6 +201,11 @@
       $('#edit_creds').val(creds);
       $('#edit_url').val(url);
       $('#edit_services').val(services);
+      $('#edit_shrt_code').prop('checked', $(this).data('shrt_code') == 1);
+      $('#edit_zone').prop('checked', $(this).data('zone') == 1);
+      $('#edit_postal_code').prop('checked', $(this).data('postal_code') == 1);
+      $('#edit_state').prop('checked', $(this).data('state') == 1);
+      $('#edit_city').prop('checked', $(this).data('city') == 1);
       $('#edit_status').val(status);
     });
   });
