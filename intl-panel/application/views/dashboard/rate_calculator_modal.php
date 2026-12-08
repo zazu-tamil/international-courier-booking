@@ -108,16 +108,11 @@
                     <label style="font-weight: 600; font-size: 12px; color: #475569; text-transform: uppercase;">
                       Shipment Nature <span class="text-danger">*</span>
                     </label>
-                    <div style="display: flex; gap: 10px;">
-                      <label class="btn btn-default btn-sm active" id="btn_type_doc" style="flex: 1; text-align: left; border-radius: 6px; font-weight: 600;">
-                        <input type="radio" name="calc_shipment_type" value="Documents (Paper / Files)" checked style="margin-right: 5px;">
-                        <i class="fa fa-file-text-o text-primary"></i> Documents
-                      </label>
-                      <label class="btn btn-default btn-sm" id="btn_type_parcel" style="flex: 1; text-align: left; border-radius: 6px; font-weight: 600;">
-                        <input type="radio" name="calc_shipment_type" value="Non-Documents (Commercial Goods / Parcels)" style="margin-right: 5px;">
-                        <i class="fa fa-cube text-success"></i> Non-Doc / Parcel
-                      </label>
-                    </div>
+                    <select id="calc_shipment_type" class="form-control input-sm" required>
+                      <option value="Documents (Paper / Files)">Documents (Paper / Files)</option>
+                      <option value="Non-Documents (Commercial Goods / Parcels)">Non-Documents (Commercial Goods / Parcels)</option>
+                      <option value="Non Documents ( Non Commercial Goods )">Non Documents ( Non Commercial Goods )</option>
+                    </select>
                   </div>
 
                   <!-- Weight Section -->
@@ -567,7 +562,7 @@
     var l = parseFloat($('#calc_length').val()) || 0;
     var w = parseFloat($('#calc_width').val()) || 0;
     var h = parseFloat($('#calc_height').val()) || 0;
-    var shipmentType = $('input[name="calc_shipment_type"]:checked').val() || 'Documents (Paper / Files)';
+    var shipmentType = $('#calc_shipment_type').val() || 'Documents (Paper / Files)';
     var partnerId = $('#calc_partner').val() || 0;
     var serviceType = $('#calc_service').val() || 'All';
     var transitMode = $('#calc_transit_mode').val() || 'All';
@@ -640,8 +635,14 @@
       weightText += ' (Volumetric Applied)';
     }
     $('#res_summary_weight').text(weightText);
-    var isDoc = $('input[name="calc_shipment_type"]:checked').val().indexOf('Non') === -1;
-    $('#res_summary_type').text(isDoc ? 'Documents' : 'Non-Doc / Parcel');
+    var selectedShipType = $('#calc_shipment_type').val() || '';
+    var shipLabel = 'Non-Doc (Commercial)';
+    if (selectedShipType.indexOf('Non Commercial') !== -1) {
+      shipLabel = 'Non-Doc (Non-Commercial)';
+    } else if (selectedShipType.indexOf('Non') === -1) {
+      shipLabel = 'Documents';
+    }
+    $('#res_summary_type').text(shipLabel);
 
     // ODA Banner & Deliverability
     var hasOda = false;
@@ -795,17 +796,6 @@
         });
       }
       window.updateChargeableWeightLive();
-    });
-
-    // Toggle button active styling for Document / Parcel
-    $('input[name="calc_shipment_type"]').change(function() {
-      if ($(this).val().indexOf('Documents') !== -1 && $(this).val().indexOf('Non') === -1) {
-        $('#btn_type_doc').addClass('active').addClass('btn-primary').removeClass('btn-default');
-        $('#btn_type_parcel').removeClass('active').removeClass('btn-primary').addClass('btn-default');
-      } else {
-        $('#btn_type_parcel').addClass('active').addClass('btn-primary').removeClass('btn-default');
-        $('#btn_type_doc').removeClass('active').removeClass('btn-primary').addClass('btn-default');
-      }
     });
 
     // Delegated click listener for any rate calculator launcher buttons

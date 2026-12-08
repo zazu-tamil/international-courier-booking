@@ -2200,7 +2200,9 @@ class Master_model extends CI_Model {
         }
 
         // Shipment type matching
-        if (stripos($shipment_type, 'Documents') !== false && stripos($shipment_type, 'Non') === false) {
+        if (stripos($shipment_type, 'Non Commercial') !== false || stripos($shipment_type, 'Non-Commercial') !== false) {
+            $this->db->like('r.shipment_type', 'Non Commercial');
+        } elseif (stripos($shipment_type, 'Documents') !== false && stripos($shipment_type, 'Non') === false) {
             $this->db->like('r.shipment_type', 'Documents');
             $this->db->not_like('r.shipment_type', 'Non-Documents');
             $this->db->not_like('r.shipment_type', 'Non Documents');
@@ -2210,20 +2212,18 @@ class Master_model extends CI_Model {
 
         $all_rates = $this->db->get()->result();
 
-        // Group rates by carrier partner + service type
-        $grouped = array();
+        // Group rates by carrier partner + service type first so specificity scoring picks exact over generic
+        $partner_groups = array();
         foreach ($all_rates as $r) {
-            $key = $r->courier_partner_id . '_' . $r->service_type;
-            if (!isset($grouped[$key])) {
-                $grouped[$key] = array();
+            $pkey = $r->courier_partner_id . '_' . $r->service_type;
+            if (!isset($partner_groups[$pkey])) {
+                $partner_groups[$pkey] = array();
             }
-            $grouped[$key][] = $r;
+            $partner_groups[$pkey][] = $r;
         }
 
-        $quotes = array();
-
-        foreach ($grouped as $key => $rates_list) {
-            // Filter slabs based on courier_partners flags (shrt_code, zone, postal_code, state, city)
+        $grouped = array();
+        foreach ($partner_groups as $pkey => $rates_list) {
             $sample = $rates_list[0];
             $active_filters = array();
             if (!empty($sample->partner_uses_shrt_code) && $shrt_code !== '') {
@@ -2243,35 +2243,62 @@ class Master_model extends CI_Model {
             }
 
             if (!empty($active_filters)) {
-                $exact_matches = array_values(array_filter($rates_list, function($slab) use ($active_filters) {
+                $best_score = -1;
+                $scored_matches = array();
+
+                foreach ($rates_list as $slab) {
+                    $score = 0;
+                    $conflict = false;
+
                     foreach ($active_filters as $col => $val) {
                         $slab_val = isset($slab->$col) ? trim((string)$slab->$col) : '';
-                        if ($slab_val === '' || strcasecmp($slab_val, $val) !== 0) {
-                            return false;
+                        if ($slab_val === '') {
+                            continue;
+                        }
+                        if (strcasecmp($slab_val, $val) === 0) {
+                            $score++;
+                        } else {
+                            $conflict = true;
+                            break;
                         }
                     }
-                    return true;
-                }));
 
-                if (!empty($exact_matches)) {
-                    $rates_list = $exact_matches;
-                } else {
-                    // Fallback to generic slabs where the enabled filter columns are empty/NULL
-                    $generic_matches = array_values(array_filter($rates_list, function($slab) use ($active_filters) {
-                        foreach ($active_filters as $col => $val) {
-                            $slab_val = isset($slab->$col) ? trim((string)$slab->$col) : '';
-                            if ($slab_val !== '') {
-                                return false;
-                            }
+                    if (!$conflict) {
+                        if ($score > $best_score) {
+                            $best_score = $score;
+                            $scored_matches = array($slab);
+                        } elseif ($score === $best_score) {
+                            $scored_matches[] = $slab;
                         }
-                        return true;
-                    }));
-                    if (empty($generic_matches)) {
-                        continue;
                     }
-                    $rates_list = $generic_matches;
                 }
+
+                if (empty($scored_matches)) {
+                    continue;
+                }
+                $rates_list = $scored_matches;
             }
+
+            // Sub-group winning slabs by enabled location fields so distinct zones/codes appear separately
+            foreach ($rates_list as $r) {
+                $loc_parts = array();
+                if (!empty($r->partner_uses_shrt_code))   $loc_parts[] = strtolower(trim((string)($r->shrt_code ?? '')));
+                if (!empty($r->partner_uses_zone))        $loc_parts[] = strtolower(trim((string)($r->zone ?? '')));
+                if (!empty($r->partner_uses_postal_code)) $loc_parts[] = strtolower(trim((string)($r->postal_code ?? '')));
+                if (!empty($r->partner_uses_state))       $loc_parts[] = strtolower(trim((string)($r->state ?? '')));
+                if (!empty($r->partner_uses_city))        $loc_parts[] = strtolower(trim((string)($r->city ?? '')));
+
+                $sub_key = $pkey . '_' . implode('|', $loc_parts);
+                if (!isset($grouped[$sub_key])) {
+                    $grouped[$sub_key] = array();
+                }
+                $grouped[$sub_key][] = $r;
+            }
+        }
+
+        $quotes = array();
+
+        foreach ($grouped as $key => $rates_list) {
 
             // Sort slabs by weight ascending
             usort($rates_list, function($a, $b) {
