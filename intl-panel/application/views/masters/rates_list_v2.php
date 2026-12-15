@@ -211,6 +211,9 @@
                   </td>
                   <td style="text-align: right; vertical-align: middle; font-size: 14px; font-weight: 700; color: #008d4c;">
                     ₹ <?php echo number_format($r->rate, 2); ?>
+                    <?php if (isset($r->base_rate) && floatval($r->base_rate) > 0): ?>
+                      <div style="font-size: 10px; font-weight: normal; color: #666;">Base: ₹<?php echo number_format($r->base_rate, 2); ?></div>
+                    <?php endif; ?>
                   </td>
                   <td style="text-align: center; vertical-align: middle;">
                     <a href="<?php echo site_url('rates/toggle-status/' . $r->id); ?>" 
@@ -351,12 +354,67 @@
             </div>
 
             <div class="col-md-6 form-group">
-              <label>Rate (INR ₹) <span class="text-danger">*</span></label>
+              <label>A. Base Rate (INR ₹) <span class="text-danger">*</span></label>
               <div class="input-group">
                 <span class="input-group-addon">₹</span>
-                <input type="number" step="0.01" min="0" name="rate" class="form-control" placeholder="e.g. 1450.00" required>
+                <input type="number" step="0.01" min="0" name="base_rate" id="add_base_rate" class="form-control rate-calc-add" placeholder="e.g. 1000.00" required>
               </div>
-              <small class="help-block" style="margin-bottom: 0;">Base applicable rate in INR</small>
+              <small class="help-block" style="margin-bottom: 0;">Base rate (A)</small>
+            </div>
+          </div>
+
+          <div class="well well-sm" style="background: #f9fbfd; border: 1px solid #d9e2ec; border-radius: 4px; padding: 12px; margin-bottom: 12px;">
+            <div class="row">
+              <div class="col-md-6 form-group" style="margin-bottom: 10px;">
+                <label style="font-size: 12px;">B. Peak Surcharge <small class="text-muted">(Fixed or % on A)</small></label>
+                <div class="input-group input-group-sm">
+                  <select name="peak_surcharge_type" id="add_peak_type" class="form-control rate-calc-add" style="width: 42%;">
+                    <option value="fixed">Fixed (₹)</option>
+                    <option value="percent">% on A</option>
+                  </select>
+                  <input type="number" step="0.01" min="0" name="peak_surcharge_value" id="add_peak_val" class="form-control rate-calc-add" value="0" style="width: 58%;">
+                </div>
+                <small class="text-muted">B = <strong id="add_peak_amt_disp">₹0.00</strong></small>
+              </div>
+
+              <div class="col-md-6 form-group" style="margin-bottom: 10px;">
+                <label style="font-size: 12px;">C. Fuel Surcharge <small class="text-muted">(% of A + B)</small></label>
+                <div class="input-group input-group-sm">
+                  <input type="number" step="0.01" min="0" name="fuel_surcharge_percent" id="add_fuel_pct" class="form-control rate-calc-add" value="0">
+                  <span class="input-group-addon">%</span>
+                </div>
+                <small class="text-muted">C = <strong id="add_fuel_amt_disp">₹0.00</strong></small>
+              </div>
+            </div>
+
+            <div class="row">
+              <div class="col-md-6 form-group" style="margin-bottom: 10px;">
+                <label style="font-size: 12px;">D. Mark Up <small class="text-muted">(Flat or % on A+B+C)</small></label>
+                <div class="input-group input-group-sm">
+                  <select name="markup_type" id="add_markup_type" class="form-control rate-calc-add" style="width: 42%;">
+                    <option value="flat">Flat (₹)</option>
+                    <option value="percent">% on A+B+C</option>
+                  </select>
+                  <input type="number" step="0.01" min="0" name="markup_value" id="add_markup_val" class="form-control rate-calc-add" value="0" style="width: 58%;">
+                </div>
+                <small class="text-muted">D = <strong id="add_markup_amt_disp">₹0.00</strong></small>
+              </div>
+
+              <div class="col-md-6 form-group" style="margin-bottom: 10px;">
+                <label style="font-size: 12px;">E. GST <small class="text-muted">(18% of A+B+C+D)</small></label>
+                <div class="input-group input-group-sm">
+                  <span class="input-group-addon">₹</span>
+                  <input type="text" id="add_gst_amt_disp" class="form-control" value="0.00" readonly style="background: #fff;">
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label style="font-size: 12px; color: #008d4c;">F. Total Amount (A + B + C + D + E) <span class="text-danger">*</span></label>
+              <div class="input-group">
+                <span class="input-group-addon" style="background: #e8f5e9; color: #008d4c; font-weight: 700;">₹</span>
+                <input type="number" step="0.01" min="0" name="rate" id="add_rate" class="form-control" value="0.00" readonly style="background: #f1f8e9; font-weight: 700; color: #008d4c;" required>
+              </div>
             </div>
           </div>
 
@@ -473,10 +531,65 @@
             </div>
 
             <div class="col-md-6 form-group">
-              <label>Rate (INR ₹) <span class="text-danger">*</span></label>
+              <label>A. Base Rate (INR ₹) <span class="text-danger">*</span></label>
               <div class="input-group">
                 <span class="input-group-addon">₹</span>
-                <input type="number" step="0.01" min="0" name="rate" id="edit_rate" class="form-control" required>
+                <input type="number" step="0.01" min="0" name="base_rate" id="edit_base_rate" class="form-control rate-calc-edit" required>
+              </div>
+            </div>
+          </div>
+
+          <div class="well well-sm" style="background: #f9fbfd; border: 1px solid #d9e2ec; border-radius: 4px; padding: 12px; margin-bottom: 12px;">
+            <div class="row">
+              <div class="col-md-6 form-group" style="margin-bottom: 10px;">
+                <label style="font-size: 12px;">B. Peak Surcharge <small class="text-muted">(Fixed or % on A)</small></label>
+                <div class="input-group input-group-sm">
+                  <select name="peak_surcharge_type" id="edit_peak_type" class="form-control rate-calc-edit" style="width: 42%;">
+                    <option value="fixed">Fixed (₹)</option>
+                    <option value="percent">% on A</option>
+                  </select>
+                  <input type="number" step="0.01" min="0" name="peak_surcharge_value" id="edit_peak_val" class="form-control rate-calc-edit" value="0" style="width: 58%;">
+                </div>
+                <small class="text-muted">B = <strong id="edit_peak_amt_disp">₹0.00</strong></small>
+              </div>
+
+              <div class="col-md-6 form-group" style="margin-bottom: 10px;">
+                <label style="font-size: 12px;">C. Fuel Surcharge <small class="text-muted">(% of A + B)</small></label>
+                <div class="input-group input-group-sm">
+                  <input type="number" step="0.01" min="0" name="fuel_surcharge_percent" id="edit_fuel_pct" class="form-control rate-calc-edit" value="0">
+                  <span class="input-group-addon">%</span>
+                </div>
+                <small class="text-muted">C = <strong id="edit_fuel_amt_disp">₹0.00</strong></small>
+              </div>
+            </div>
+
+            <div class="row">
+              <div class="col-md-6 form-group" style="margin-bottom: 10px;">
+                <label style="font-size: 12px;">D. Mark Up <small class="text-muted">(Flat or % on A+B+C)</small></label>
+                <div class="input-group input-group-sm">
+                  <select name="markup_type" id="edit_markup_type" class="form-control rate-calc-edit" style="width: 42%;">
+                    <option value="flat">Flat (₹)</option>
+                    <option value="percent">% on A+B+C</option>
+                  </select>
+                  <input type="number" step="0.01" min="0" name="markup_value" id="edit_markup_val" class="form-control rate-calc-edit" value="0" style="width: 58%;">
+                </div>
+                <small class="text-muted">D = <strong id="edit_markup_amt_disp">₹0.00</strong></small>
+              </div>
+
+              <div class="col-md-6 form-group" style="margin-bottom: 10px;">
+                <label style="font-size: 12px;">E. GST <small class="text-muted">(18% of A+B+C+D)</small></label>
+                <div class="input-group input-group-sm">
+                  <span class="input-group-addon">₹</span>
+                  <input type="text" id="edit_gst_amt_disp" class="form-control" value="0.00" readonly style="background: #fff;">
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label style="font-size: 12px; color: #008d4c;">F. Total Amount (A + B + C + D + E) <span class="text-danger">*</span></label>
+              <div class="input-group">
+                <span class="input-group-addon" style="background: #e8f5e9; color: #008d4c; font-weight: 700;">₹</span>
+                <input type="number" step="0.01" min="0" name="rate" id="edit_rate" class="form-control" value="0.00" readonly style="background: #f1f8e9; font-weight: 700; color: #008d4c;" required>
               </div>
             </div>
           </div>
@@ -529,7 +642,10 @@
               <li><strong>city</strong> (Optional, e.g. <code>New York City</code>)</li>
               <li><strong>Courier Partner</strong> (e.g. <code>DHL Express</code>, <code>FedEx</code>)</li>
               <li><strong>Weight</strong> in kg (e.g. <code>0.500</code>, <code>1.000</code>)</li>
-              <li><strong>Rate</strong> in INR (e.g. <code>1450.00</code>)</li>
+              <li><strong>Base Rate (A)</strong> in INR (e.g. <code>1000.00</code>)</li>
+              <li><strong>Peak Type</strong> (<code>fixed</code> or <code>percent</code>) &amp; <strong>Peak Value</strong></li>
+              <li><strong>Fuel Surcharge (%)</strong> (e.g. <code>10.00</code>)</li>
+              <li><strong>Markup Type</strong> (<code>flat</code> or <code>percent</code>) &amp; <strong>Markup Value</strong></li>
               <li><strong>Status</strong> (<code>Active</code> or <code>Inactive</code>)</li>
             </ul>
           </div>
@@ -602,6 +718,36 @@ $(document).ready(function() {
     }
   });
 
+  function recalcRateBreakdown(prefix) {
+    var A = Math.max(0, parseFloat($('#' + prefix + 'base_rate').val()) || 0);
+    var peakType = $('#' + prefix + 'peak_type').val() || 'fixed';
+    var peakVal = Math.max(0, parseFloat($('#' + prefix + 'peak_val').val()) || 0);
+    var B = (peakType === 'percent') ? (A * (peakVal / 100)) : peakVal;
+
+    var fuelPct = Math.max(0, parseFloat($('#' + prefix + 'fuel_pct').val()) || 0);
+    var C = (A + B) * (fuelPct / 100);
+
+    var markupType = $('#' + prefix + 'markup_type').val() || 'flat';
+    var markupVal = Math.max(0, parseFloat($('#' + prefix + 'markup_val').val()) || 0);
+    var D = (markupType === 'percent') ? ((A + B + C) * (markupVal / 100)) : markupVal;
+
+    var E = (A + B + C + D) * 0.18;
+    var F = A + B + C + D + E;
+
+    $('#' + prefix + 'peak_amt_disp').text('₹' + B.toFixed(2));
+    $('#' + prefix + 'fuel_amt_disp').text('₹' + C.toFixed(2));
+    $('#' + prefix + 'markup_amt_disp').text('₹' + D.toFixed(2));
+    $('#' + prefix + 'gst_amt_disp').val(E.toFixed(2));
+    $('#' + prefix + 'rate').val(F.toFixed(2));
+  }
+
+  $(document).on('input change', '.rate-calc-add', function() {
+    recalcRateBreakdown('add_');
+  });
+  $(document).on('input change', '.rate-calc-edit', function() {
+    recalcRateBreakdown('edit_');
+  });
+
   // Edit Rate Modal Population via AJAX
   $('#ratesV2Table').on('click', '.btn-edit-rate', function() {
     var id = $(this).data('id');
@@ -628,7 +774,14 @@ $(document).ready(function() {
           $('#edit_state').val(d.state || '');
           $('#edit_city').val(d.city || '');
           $('#edit_weight').val(parseFloat(d.weight).toFixed(3));
-          $('#edit_rate').val(parseFloat(d.rate).toFixed(2));
+          var baseVal = (d.base_rate && parseFloat(d.base_rate) > 0) ? parseFloat(d.base_rate) : parseFloat(d.rate || 0);
+          $('#edit_base_rate').val(baseVal.toFixed(2));
+          $('#edit_peak_type').val(d.peak_surcharge_type || 'fixed');
+          $('#edit_peak_val').val(parseFloat(d.peak_surcharge_value || 0).toFixed(2));
+          $('#edit_fuel_pct').val(parseFloat(d.fuel_surcharge_percent || 0).toFixed(2));
+          $('#edit_markup_type').val(d.markup_type || 'flat');
+          $('#edit_markup_val').val(parseFloat(d.markup_value || 0).toFixed(2));
+          recalcRateBreakdown('edit_');
           $('#edit_status').val(d.status);
 
           $('#editRateForm').attr('action', "<?php echo site_url('rates/edit/'); ?>" + d.id);

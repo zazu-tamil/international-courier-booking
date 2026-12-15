@@ -560,7 +560,10 @@ class Masters extends CI_Controller {
         $this->form_validation->set_rules('state', 'State', 'trim');
         $this->form_validation->set_rules('city', 'City', 'trim');
         $this->form_validation->set_rules('weight', 'Weight (kg)', 'required|numeric');
-        $this->form_validation->set_rules('rate', 'Rate (INR)', 'required|numeric');
+        $this->form_validation->set_rules('base_rate', 'Base Rate (INR)', 'required|numeric');
+        $this->form_validation->set_rules('peak_surcharge_value', 'Peak Surcharge', 'numeric');
+        $this->form_validation->set_rules('fuel_surcharge_percent', 'Fuel Surcharge (%)', 'numeric');
+        $this->form_validation->set_rules('markup_value', 'Mark Up', 'numeric');
 
         if ($this->form_validation->run() === FALSE) {
             $this->session->set_flashdata('error', validation_errors('<div>', '</div>'));
@@ -587,7 +590,10 @@ class Masters extends CI_Controller {
         $this->form_validation->set_rules('state', 'State', 'trim');
         $this->form_validation->set_rules('city', 'City', 'trim');
         $this->form_validation->set_rules('weight', 'Weight (kg)', 'required|numeric');
-        $this->form_validation->set_rules('rate', 'Rate (INR)', 'required|numeric');
+        $this->form_validation->set_rules('base_rate', 'Base Rate (INR)', 'required|numeric');
+        $this->form_validation->set_rules('peak_surcharge_value', 'Peak Surcharge', 'numeric');
+        $this->form_validation->set_rules('fuel_surcharge_percent', 'Fuel Surcharge (%)', 'numeric');
+        $this->form_validation->set_rules('markup_value', 'Mark Up', 'numeric');
 
         if ($this->form_validation->run() === FALSE) {
             $this->session->set_flashdata('error', validation_errors('<div>', '</div>'));
@@ -668,8 +674,18 @@ class Masters extends CI_Controller {
             'H1' => 'city',
             'I1' => 'Courier Partner',
             'J1' => 'Weight (kg)',
-            'K1' => 'Rate (INR)',
-            'L1' => 'Status'
+            'K1' => 'Base Rate (A)',
+            'L1' => 'Peak Type',
+            'M1' => 'Peak Value',
+            'N1' => 'Peak Amount (B)',
+            'O1' => 'Fuel Surcharge (%)',
+            'P1' => 'Fuel Amount (C)',
+            'Q1' => 'Markup Type',
+            'R1' => 'Markup Value',
+            'S1' => 'Markup Amount (D)',
+            'T1' => 'GST 18% (E)',
+            'U1' => 'Total Amount (F)',
+            'V1' => 'Status'
         );
 
         foreach ($headers as $cell => $val) {
@@ -685,10 +701,11 @@ class Masters extends CI_Controller {
             ),
             'alignment' => array('horizontal' => PHPExcel_Style_Alignment::HORIZONTAL_CENTER)
         );
-        $sheet->getStyle('A1:L1')->applyFromArray($headerStyle);
+        $sheet->getStyle('A1:V1')->applyFromArray($headerStyle);
 
         $row_num = 2;
         foreach ($records as $r) {
+            $base_val = (isset($r['base_rate']) && floatval($r['base_rate']) > 0) ? floatval($r['base_rate']) : floatval($r['rate']);
             $sheet->setCellValueExplicit('A' . $row_num, $r['destination_country'], PHPExcel_Cell_DataType::TYPE_STRING);
             $sheet->setCellValueExplicit('B' . $row_num, $r['service_type'], PHPExcel_Cell_DataType::TYPE_STRING);
             $sheet->setCellValueExplicit('C' . $row_num, $r['shipment_type'], PHPExcel_Cell_DataType::TYPE_STRING);
@@ -699,12 +716,22 @@ class Masters extends CI_Controller {
             $sheet->setCellValueExplicit('H' . $row_num, isset($r['city']) ? (string)$r['city'] : '', PHPExcel_Cell_DataType::TYPE_STRING);
             $sheet->setCellValueExplicit('I' . $row_num, $r['courier_partner_name'], PHPExcel_Cell_DataType::TYPE_STRING);
             $sheet->setCellValueExplicit('J' . $row_num, number_format($r['weight'], 3, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
-            $sheet->setCellValueExplicit('K' . $row_num, number_format($r['rate'], 2, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
-            $sheet->setCellValueExplicit('L' . $row_num, $r['status'], PHPExcel_Cell_DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('K' . $row_num, number_format($base_val, 2, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('L' . $row_num, isset($r['peak_surcharge_type']) ? $r['peak_surcharge_type'] : 'fixed', PHPExcel_Cell_DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('M' . $row_num, number_format(isset($r['peak_surcharge_value']) ? $r['peak_surcharge_value'] : 0, 2, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('N' . $row_num, number_format(isset($r['peak_surcharge_amount']) ? $r['peak_surcharge_amount'] : 0, 2, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('O' . $row_num, number_format(isset($r['fuel_surcharge_percent']) ? $r['fuel_surcharge_percent'] : 0, 2, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('P' . $row_num, number_format(isset($r['fuel_surcharge_amount']) ? $r['fuel_surcharge_amount'] : 0, 2, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('Q' . $row_num, isset($r['markup_type']) ? $r['markup_type'] : 'flat', PHPExcel_Cell_DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('R' . $row_num, number_format(isset($r['markup_value']) ? $r['markup_value'] : 0, 2, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('S' . $row_num, number_format(isset($r['markup_amount']) ? $r['markup_amount'] : 0, 2, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('T' . $row_num, number_format(isset($r['gst_amount']) ? $r['gst_amount'] : 0, 2, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('U' . $row_num, number_format($r['rate'], 2, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('V' . $row_num, $r['status'], PHPExcel_Cell_DataType::TYPE_STRING);
             $row_num++;
         }
 
-        foreach (range('A', 'L') as $col) {
+        foreach (range('A', 'V') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
@@ -740,8 +767,13 @@ class Masters extends CI_Controller {
             'H1' => 'city',
             'I1' => 'Courier Partner',
             'J1' => 'Weight (kg)',
-            'K1' => 'Rate (INR)',
-            'L1' => 'Status'
+            'K1' => 'Base Rate (A)',
+            'L1' => 'Peak Type (fixed/percent)',
+            'M1' => 'Peak Value',
+            'N1' => 'Fuel Surcharge (%)',
+            'O1' => 'Markup Type (flat/percent)',
+            'P1' => 'Markup Value',
+            'Q1' => 'Status'
         );
 
         foreach ($headers as $cell => $val) {
@@ -757,15 +789,13 @@ class Masters extends CI_Controller {
             ),
             'alignment' => array('horizontal' => PHPExcel_Style_Alignment::HORIZONTAL_CENTER)
         );
-        $sheet->getStyle('A1:L1')->applyFromArray($headerStyle);
+        $sheet->getStyle('A1:Q1')->applyFromArray($headerStyle);
 
         // Sample dummy data
         $sample_rows = array(
-            array('United States', 'Express', 'Documents (Paper / Files)', 'US-Z1', 'Zone 1', '10001', 'New York', 'New York City', 'DHL Express', '0.500', '1450.00', 'Active'),
-            array('United States', 'Express', 'Documents (Paper / Files)', 'US-Z1', 'Zone 1', '10001', 'New York', 'New York City', 'DHL Express', '1.000', '2150.00', 'Active'),
-            array('United States', 'Economy', 'Non-Documents (Commercial Goods / Parcels)', '', 'Zone 2', '90001', 'California', 'Los Angeles', 'FedEx', '1.000', '2200.00', 'Active'),
-            array('United Kingdom', 'Express', 'Documents (Paper / Files)', 'UK-LON', 'Zone A', 'SW1A', 'London', 'London', 'DHL Express', '0.500', '1350.00', 'Active'),
-            array('United Arab Emirates', 'Express', 'Non-Documents (Commercial Goods / Parcels)', 'UAE-DXB', 'Zone 1', '', 'Dubai', 'Dubai', 'Aramex', '1.000', '1750.00', 'Active')
+            array('United States', 'Express', 'Documents (Paper / Files)', 'US-Z1', 'Zone 1', '10001', 'New York', 'New York City', 'DHL Express', '0.500', '1000.00', 'fixed', '100.00', '10.00', 'percent', '15.00', 'Active'),
+            array('United States', 'Express', 'Documents (Paper / Files)', 'US-Z1', 'Zone 1', '10001', 'New York', 'New York City', 'DHL Express', '1.000', '1500.00', 'percent', '5.00', '10.00', 'flat', '200.00', 'Active'),
+            array('United States', 'Economy', 'Non-Documents (Commercial Goods / Parcels)', '', 'Zone 2', '90001', 'California', 'Los Angeles', 'FedEx', '1.000', '1600.00', 'fixed', '0.00', '12.00', 'flat', '150.00', 'Active')
         );
 
         $row_idx = 2;
@@ -782,10 +812,15 @@ class Masters extends CI_Controller {
             $sheet->setCellValueExplicit('J' . $row_idx, $row[9], PHPExcel_Cell_DataType::TYPE_NUMERIC);
             $sheet->setCellValueExplicit('K' . $row_idx, $row[10], PHPExcel_Cell_DataType::TYPE_NUMERIC);
             $sheet->setCellValueExplicit('L' . $row_idx, $row[11], PHPExcel_Cell_DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('M' . $row_idx, $row[12], PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('N' . $row_idx, $row[13], PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('O' . $row_idx, $row[14], PHPExcel_Cell_DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('P' . $row_idx, $row[15], PHPExcel_Cell_DataType::TYPE_NUMERIC);
+            $sheet->setCellValueExplicit('Q' . $row_idx, $row[16], PHPExcel_Cell_DataType::TYPE_STRING);
             $row_idx++;
         }
 
-        foreach (range('A', 'L') as $col) {
+        foreach (range('A', 'Q') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
@@ -838,27 +873,55 @@ class Masters extends CI_Controller {
                 $city        = trim((string)$sheet->getCell('H' . $r)->getValue());
                 $partner     = trim((string)$sheet->getCell('I' . $r)->getValue());
                 $weight      = trim((string)$sheet->getCell('J' . $r)->getValue());
-                $rate        = trim((string)$sheet->getCell('K' . $r)->getValue());
-                $status      = trim((string)$sheet->getCell('L' . $r)->getValue());
+                $col_k       = trim((string)$sheet->getCell('K' . $r)->getValue());
+                $col_l       = trim((string)$sheet->getCell('L' . $r)->getValue());
 
                 if (empty($country) && empty($partner) && empty($weight)) {
                     continue;
                 }
 
-                $records[] = array(
-                    'destination_country' => $country,
-                    'service_type'        => $service,
-                    'shipment_type'       => $shipment,
-                    'shrt_code'           => $shrt_code,
-                    'zone'                => $zone,
-                    'postal_code'         => $postal_code,
-                    'state'               => $state,
-                    'city'                => $city,
-                    'courier_partner'     => $partner,
-                    'weight'              => $weight,
-                    'rate'                => $rate,
-                    'status'              => $status
-                );
+                // Support both 17-col template (A-Q) and legacy 12-col sheet (K=Rate, L=Status)
+                if (strcasecmp($col_l, 'Active') === 0 || strcasecmp($col_l, 'Inactive') === 0) {
+                    $records[] = array(
+                        'destination_country'    => $country,
+                        'service_type'           => $service,
+                        'shipment_type'          => $shipment,
+                        'shrt_code'              => $shrt_code,
+                        'zone'                   => $zone,
+                        'postal_code'            => $postal_code,
+                        'state'                  => $state,
+                        'city'                   => $city,
+                        'courier_partner'        => $partner,
+                        'weight'                 => $weight,
+                        'base_rate'              => $col_k,
+                        'peak_surcharge_type'    => 'fixed',
+                        'peak_surcharge_value'   => 0,
+                        'fuel_surcharge_percent' => 0,
+                        'markup_type'            => 'flat',
+                        'markup_value'           => 0,
+                        'status'                 => $col_l
+                    );
+                } else {
+                    $records[] = array(
+                        'destination_country'    => $country,
+                        'service_type'           => $service,
+                        'shipment_type'          => $shipment,
+                        'shrt_code'              => $shrt_code,
+                        'zone'                   => $zone,
+                        'postal_code'            => $postal_code,
+                        'state'                  => $state,
+                        'city'                   => $city,
+                        'courier_partner'        => $partner,
+                        'weight'                 => $weight,
+                        'base_rate'              => $col_k,
+                        'peak_surcharge_type'    => $col_l ?: 'fixed',
+                        'peak_surcharge_value'   => trim((string)$sheet->getCell('M' . $r)->getValue()),
+                        'fuel_surcharge_percent' => trim((string)$sheet->getCell('N' . $r)->getValue()),
+                        'markup_type'            => trim((string)$sheet->getCell('O' . $r)->getValue()) ?: 'flat',
+                        'markup_value'           => trim((string)$sheet->getCell('P' . $r)->getValue()),
+                        'status'                 => trim((string)$sheet->getCell('Q' . $r)->getValue()) ?: 'Active'
+                    );
+                }
             }
 
             if (empty($records)) {

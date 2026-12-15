@@ -343,6 +343,17 @@ class Master_model extends CI_Model {
               `city` TEXT NULL DEFAULT NULL,
               `courier_partner_id` INT(11) NOT NULL,
               `weight` DECIMAL(8,3) NOT NULL,
+              `base_rate` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+              `peak_surcharge_type` ENUM('fixed','percent') NOT NULL DEFAULT 'fixed',
+              `peak_surcharge_value` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+              `peak_surcharge_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+              `fuel_surcharge_percent` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+              `fuel_surcharge_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+              `markup_type` ENUM('flat','percent') NOT NULL DEFAULT 'flat',
+              `markup_value` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+              `markup_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+              `gst_percent` DECIMAL(5,2) NOT NULL DEFAULT 18.00,
+              `gst_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
               `rate` DECIMAL(12,2) NOT NULL,
               `status` ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
               `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -420,7 +431,72 @@ class Master_model extends CI_Model {
                     $this->db->query("ALTER TABLE `shipping_rates_v2` ADD COLUMN `{$col_name}` TEXT NULL DEFAULT NULL AFTER `{$after_col}`");
                 }
             }
+
+            $breakdown_cols = array(
+                'base_rate'              => "DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `weight`",
+                'peak_surcharge_type'    => "ENUM('fixed','percent') NOT NULL DEFAULT 'fixed' AFTER `base_rate`",
+                'peak_surcharge_value'   => "DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `peak_surcharge_type`",
+                'peak_surcharge_amount'  => "DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `peak_surcharge_value`",
+                'fuel_surcharge_percent' => "DECIMAL(6,2) NOT NULL DEFAULT 0.00 AFTER `peak_surcharge_amount`",
+                'fuel_surcharge_amount'  => "DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `fuel_surcharge_percent`",
+                'markup_type'            => "ENUM('flat','percent') NOT NULL DEFAULT 'flat' AFTER `fuel_surcharge_amount`",
+                'markup_value'           => "DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `markup_type`",
+                'markup_amount'          => "DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `markup_value`",
+                'gst_percent'            => "DECIMAL(5,2) NOT NULL DEFAULT 18.00 AFTER `markup_amount`",
+                'gst_amount'             => "DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `gst_percent`"
+            );
+            foreach ($breakdown_cols as $col_name => $col_def) {
+                $c_check = $this->db->query("SHOW COLUMNS FROM `shipping_rates_v2` LIKE '{$col_name}'");
+                if (!$c_check || $c_check->num_rows() == 0) {
+                    $this->db->query("ALTER TABLE `shipping_rates_v2` ADD COLUMN `{$col_name}` {$col_def}");
+                }
+            }
         }
+    }
+
+    /**
+     * Compute rate breakdown:
+     * A. Base Rate
+     * B. Peak Surcharge (fixed amount or % on A)
+     * C. Fuel Surcharge (% of A + B)
+     * D. Mark up (flat or % on A + B + C)
+     * E. GST (18% of A + B + C + D)
+     * F. Total Amount (A + B + C + D + E) -> stored in `rate`
+     */
+    public function compute_rate_breakdown($data) {
+        $base_rate = isset($data['base_rate']) && is_numeric($data['base_rate'])
+            ? max(0, floatval($data['base_rate']))
+            : (isset($data['rate']) && is_numeric($data['rate']) ? max(0, floatval($data['rate'])) : 0.00);
+
+        $peak_type = (isset($data['peak_surcharge_type']) && strtolower(trim((string)$data['peak_surcharge_type'])) === 'percent') ? 'percent' : 'fixed';
+        $peak_val  = (isset($data['peak_surcharge_value']) && is_numeric($data['peak_surcharge_value'])) ? max(0, floatval($data['peak_surcharge_value'])) : 0.00;
+        $peak_amt  = ($peak_type === 'percent') ? round($base_rate * ($peak_val / 100), 2) : round($peak_val, 2);
+
+        $fuel_pct  = (isset($data['fuel_surcharge_percent']) && is_numeric($data['fuel_surcharge_percent'])) ? max(0, floatval($data['fuel_surcharge_percent'])) : 0.00;
+        $fuel_amt  = round(($base_rate + $peak_amt) * ($fuel_pct / 100), 2);
+
+        $markup_type = (isset($data['markup_type']) && strtolower(trim((string)$data['markup_type'])) === 'percent') ? 'percent' : 'flat';
+        $markup_val  = (isset($data['markup_value']) && is_numeric($data['markup_value'])) ? max(0, floatval($data['markup_value'])) : 0.00;
+        $markup_amt  = ($markup_type === 'percent') ? round(($base_rate + $peak_amt + $fuel_amt) * ($markup_val / 100), 2) : round($markup_val, 2);
+
+        $gst_pct = 18.00;
+        $gst_amt = round(($base_rate + $peak_amt + $fuel_amt + $markup_amt) * ($gst_pct / 100), 2);
+        $total   = round($base_rate + $peak_amt + $fuel_amt + $markup_amt + $gst_amt, 2);
+
+        return array(
+            'base_rate'              => round($base_rate, 2),
+            'peak_surcharge_type'    => $peak_type,
+            'peak_surcharge_value'   => round($peak_val, 2),
+            'peak_surcharge_amount'  => $peak_amt,
+            'fuel_surcharge_percent' => round($fuel_pct, 2),
+            'fuel_surcharge_amount'  => $fuel_amt,
+            'markup_type'            => $markup_type,
+            'markup_value'           => round($markup_val, 2),
+            'markup_amount'          => $markup_amt,
+            'gst_percent'            => $gst_pct,
+            'gst_amount'             => $gst_amt,
+            'rate'                   => $total
+        );
     }
 
     public function get_rates_v2($filters = array(), $id = NULL) {
@@ -469,7 +545,8 @@ class Master_model extends CI_Model {
 
     public function add_rate_v2($data) {
         $this->ensure_rates_v2_schema();
-        $insert_data = array(
+        $breakdown = $this->compute_rate_breakdown($data);
+        $insert_data = array_merge(array(
             'destination_country_id' => intval($data['destination_country_id']),
             'service_type'           => trim($data['service_type']),
             'shipment_type'          => trim($data['shipment_type']),
@@ -480,11 +557,10 @@ class Master_model extends CI_Model {
             'city'                   => (isset($data['city']) && trim($data['city']) !== '') ? trim($data['city']) : NULL,
             'courier_partner_id'     => intval($data['courier_partner_id']),
             'weight'                 => floatval($data['weight']),
-            'rate'                   => floatval($data['rate']),
             'status'                 => (!empty($data['status']) && in_array($data['status'], array('Active', 'Inactive'))) ? $data['status'] : 'Active',
             'created_at'             => date('Y-m-d H:i:s'),
             'updated_at'             => date('Y-m-d H:i:s')
-        );
+        ), $breakdown);
 
         $result = $this->db->insert('shipping_rates_v2', $insert_data);
         if ($result && isset($this->Audit_model)) {
@@ -495,7 +571,8 @@ class Master_model extends CI_Model {
 
     public function update_rate_v2($id, $data) {
         $this->ensure_rates_v2_schema();
-        $update_data = array(
+        $breakdown = $this->compute_rate_breakdown($data);
+        $update_data = array_merge(array(
             'destination_country_id' => intval($data['destination_country_id']),
             'service_type'           => trim($data['service_type']),
             'shipment_type'          => trim($data['shipment_type']),
@@ -506,10 +583,9 @@ class Master_model extends CI_Model {
             'city'                   => (isset($data['city']) && trim($data['city']) !== '') ? trim($data['city']) : NULL,
             'courier_partner_id'     => intval($data['courier_partner_id']),
             'weight'                 => floatval($data['weight']),
-            'rate'                   => floatval($data['rate']),
             'status'                 => (!empty($data['status']) && in_array($data['status'], array('Active', 'Inactive'))) ? $data['status'] : 'Active',
             'updated_at'             => date('Y-m-d H:i:s')
-        );
+        ), $breakdown);
 
         $this->db->where('id', $id);
         $result = $this->db->update('shipping_rates_v2', $update_data);
@@ -612,6 +688,7 @@ class Master_model extends CI_Model {
             $city          = trim($row['city'] ?? '');
             $partner_input = trim($row['courier_partner'] ?? '');
             $weight_input  = trim($row['weight'] ?? '');
+            $base_input    = trim($row['base_rate'] ?? '');
             $rate_input    = trim($row['rate'] ?? '');
             $status_input  = trim($row['status'] ?? 'Active');
 
@@ -645,18 +722,26 @@ class Master_model extends CI_Model {
                 $shipment_type = 'Documents (Paper / Files)';
             }
 
-            // 5. Validate Weight & Rate
+            // 5. Validate Weight & Base Rate
             if (!is_numeric($weight_input) || floatval($weight_input) <= 0) {
                 $errors[] = "Row {$row_num}: Invalid weight '{$weight_input}'. Must be numeric > 0.";
                 continue;
             }
-            if (!is_numeric($rate_input) || floatval($rate_input) < 0) {
-                $errors[] = "Row {$row_num}: Invalid rate '{$rate_input}'. Must be numeric >= 0.";
+            $effective_base = ($base_input !== '' && is_numeric($base_input)) ? $base_input : $rate_input;
+            if (!is_numeric($effective_base) || floatval($effective_base) < 0) {
+                $errors[] = "Row {$row_num}: Invalid base rate '{$effective_base}'. Must be numeric >= 0.";
                 continue;
             }
 
             $weight = floatval($weight_input);
-            $rate = floatval($rate_input);
+            $breakdown = $this->compute_rate_breakdown(array(
+                'base_rate'              => $effective_base,
+                'peak_surcharge_type'    => $row['peak_surcharge_type'] ?? 'fixed',
+                'peak_surcharge_value'   => $row['peak_surcharge_value'] ?? 0,
+                'fuel_surcharge_percent' => $row['fuel_surcharge_percent'] ?? 0,
+                'markup_type'            => $row['markup_type'] ?? 'flat',
+                'markup_value'           => $row['markup_value'] ?? 0
+            ));
             $status = (strcasecmp($status_input, 'Inactive') === 0) ? 'Inactive' : 'Active';
 
             // 6. Check existing matching rate
@@ -669,23 +754,22 @@ class Master_model extends CI_Model {
 
             if ($existing) {
                 if ($strategy === 'update') {
-                    $this->db->where('id', $existing->id)->update('shipping_rates_v2', array(
+                    $this->db->where('id', $existing->id)->update('shipping_rates_v2', array_merge(array(
                         'shrt_code'   => ($shrt_code !== '') ? $shrt_code : NULL,
                         'zone'        => ($zone !== '') ? $zone : NULL,
                         'postal_code' => ($postal_code !== '') ? $postal_code : NULL,
                         'state'       => ($state !== '') ? $state : NULL,
                         'city'        => ($city !== '') ? $city : NULL,
-                        'rate'        => $rate,
                         'status'      => $status,
                         'deleted_at'  => NULL,
                         'updated_at'  => date('Y-m-d H:i:s')
-                    ));
+                    ), $breakdown));
                     $updated++;
                 } else {
                     $skipped++;
                 }
             } else {
-                $this->db->insert('shipping_rates_v2', array(
+                $this->db->insert('shipping_rates_v2', array_merge(array(
                     'destination_country_id' => $country_id,
                     'courier_partner_id'     => $partner_id,
                     'service_type'           => $service_type,
@@ -696,11 +780,10 @@ class Master_model extends CI_Model {
                     'state'                  => ($state !== '') ? $state : NULL,
                     'city'                   => ($city !== '') ? $city : NULL,
                     'weight'                 => $weight,
-                    'rate'                   => $rate,
                     'status'                 => $status,
                     'created_at'             => date('Y-m-d H:i:s'),
                     'updated_at'             => date('Y-m-d H:i:s')
-                ));
+                ), $breakdown));
                 $inserted++;
             }
         }
