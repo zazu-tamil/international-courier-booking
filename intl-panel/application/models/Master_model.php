@@ -2444,6 +2444,8 @@ class Master_model extends CI_Model {
             // Total is base shipping charges + ODA charge (if applicable)
             $total = $base_rate + $oda_amount;
 
+            $advisory = $this->get_advisory_for_calculator($dest_id, $partner_id_curr);
+
             $quotes[] = array(
                 'partner_id'         => $partner_id_curr,
                 'partner_name'       => $partner_name_curr,
@@ -2456,12 +2458,18 @@ class Master_model extends CI_Model {
                 'oda_note'           => $oda_note,
                 'is_non_deliverable' => $is_non_deliverable,
                 'total_charges'      => round($total, 2),
-                'transit_estimate'   => (strtolower($service_type_curr) === 'express') ? '2 - 4 Business Days' : '5 - 8 Business Days',
+                'transit_estimate'   => ($advisory && !empty($advisory->tat)) ? $advisory->tat : ((strtolower($service_type_curr) === 'express') ? '2 - 4 Business Days' : '5 - 8 Business Days'),
                 'shrt_code'          => ($applied_slab && !empty($applied_slab->shrt_code)) ? $applied_slab->shrt_code : '',
                 'zone'               => ($applied_slab && !empty($applied_slab->zone)) ? $applied_slab->zone : '',
                 'postal_code'        => ($applied_slab && !empty($applied_slab->postal_code)) ? $applied_slab->postal_code : '',
                 'state'              => ($applied_slab && !empty($applied_slab->state)) ? $applied_slab->state : '',
-                'city'               => ($applied_slab && !empty($applied_slab->city)) ? $applied_slab->city : ''
+                'city'               => ($applied_slab && !empty($applied_slab->city)) ? $applied_slab->city : '',
+                'advisory'           => $advisory ? array(
+                    'max_weight_per_box' => $advisory->max_weight_per_box ?: '',
+                    'extra_charges'      => $advisory->extra_charges ?: '',
+                    'tat'                => $advisory->tat ?: '',
+                    'notes'              => $advisory->notes ?: ''
+                ) : NULL
             );
         }
 
@@ -2474,10 +2482,20 @@ class Master_model extends CI_Model {
             $quotes[0]['is_cheapest'] = TRUE;
         }
 
+        $selected_advisory = ($partner_id > 0) ? $this->get_advisory_for_calculator($dest_id, $partner_id) : NULL;
+
         return array(
             'status'              => 'success',
             'destination_country' => $country->country_name,
             'country_code'        => $country->country_code,
+            'restricted_items'    => isset($country->restricted_items) ? (string)$country->restricted_items : '',
+            'customs_required'    => !empty($country->customs_required) ? 1 : 0,
+            'selected_advisory'   => $selected_advisory ? array(
+                'max_weight_per_box' => $selected_advisory->max_weight_per_box ?: '',
+                'extra_charges'      => $selected_advisory->extra_charges ?: '',
+                'tat'                => $selected_advisory->tat ?: '',
+                'notes'              => $selected_advisory->notes ?: ''
+            ) : NULL,
             'chargeable_weight'   => $weight,
             'quotes_count'        => count($quotes),
             'quotes'              => $quotes
@@ -2533,5 +2551,149 @@ class Master_model extends CI_Model {
         FROM crit_product_category_info
         WHERE status != 'Delete'";
         return $this->db->query($sql)->row();
+    }
+
+    // =========================================================================
+    // --- COUNTRY & PARTNER ADVISORIES (Max Weight, Extra Charges, TAT) ---
+    // =========================================================================
+
+    public function ensure_advisories_schema() {
+        static $checked = FALSE;
+        if ($checked) return;
+        $checked = TRUE;
+
+        $table_check = $this->db->query("SHOW TABLES LIKE 'country_partner_advisories'");
+        if (!$table_check || $table_check->num_rows() == 0) {
+            $sql = "CREATE TABLE IF NOT EXISTS `country_partner_advisories` (
+              `id` INT(11) NOT NULL AUTO_INCREMENT,
+              `destination_country_id` INT(11) NOT NULL,
+              `courier_partner_id` INT(11) NOT NULL DEFAULT 0,
+              `max_weight_per_box` VARCHAR(100) NULL DEFAULT NULL,
+              `extra_charges` TEXT NULL DEFAULT NULL,
+              `tat` VARCHAR(100) NULL DEFAULT NULL,
+              `notes` TEXT NULL DEFAULT NULL,
+              `status` ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
+              `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+              `deleted_at` DATETIME NULL DEFAULT NULL,
+              PRIMARY KEY (`id`),
+              KEY `idx_adv_country_partner` (`destination_country_id`, `courier_partner_id`),
+              KEY `idx_adv_status` (`status`),
+              KEY `idx_adv_deleted` (`deleted_at`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
+            $this->db->query($sql);
+        }
+    }
+
+    public function get_partner_advisories($id = NULL) {
+        $this->ensure_advisories_schema();
+        $this->db->select('a.*, c.country_name, c.country_code, c.restricted_items, c.customs_required, p.partner_name');
+        $this->db->from('country_partner_advisories a');
+        $this->db->join('countries c', 'c.id = a.destination_country_id', 'left');
+        $this->db->join('courier_partners p', 'p.id = a.courier_partner_id', 'left');
+        $this->db->where('a.deleted_at IS NULL');
+
+        if ($id) {
+            $this->db->where('a.id', intval($id));
+            $q = $this->db->get();
+            return ($q && $q->num_rows() > 0) ? $q->row() : NULL;
+        }
+
+        $this->db->order_by('c.country_name', 'ASC');
+        $this->db->order_by('p.partner_name', 'ASC');
+        $q = $this->db->get();
+        return ($q) ? $q->result() : array();
+    }
+
+    public function get_advisory_for_calculator($country_id, $partner_id = 0) {
+        $this->ensure_advisories_schema();
+        $country_id = intval($country_id);
+        $partner_id = intval($partner_id);
+        if ($country_id <= 0) return NULL;
+
+        if ($partner_id > 0) {
+            $q = $this->db->where('destination_country_id', $country_id)
+                          ->where('courier_partner_id', $partner_id)
+                          ->where('status', 'Active')
+                          ->where('deleted_at IS NULL')
+                          ->limit(1)
+                          ->get('country_partner_advisories');
+            if ($q && $q->num_rows() > 0) {
+                return $q->row();
+            }
+        }
+
+        // Fallback to country-wide (courier_partner_id = 0)
+        $q = $this->db->where('destination_country_id', $country_id)
+                      ->where('courier_partner_id', 0)
+                      ->where('status', 'Active')
+                      ->where('deleted_at IS NULL')
+                      ->limit(1)
+                      ->get('country_partner_advisories');
+        return ($q && $q->num_rows() > 0) ? $q->row() : NULL;
+    }
+
+    public function add_partner_advisory($data) {
+        $this->ensure_advisories_schema();
+        $insert_data = array(
+            'destination_country_id' => intval($data['destination_country_id']),
+            'courier_partner_id'     => intval($data['courier_partner_id'] ?? 0),
+            'max_weight_per_box'     => (isset($data['max_weight_per_box']) && trim($data['max_weight_per_box']) !== '') ? trim($data['max_weight_per_box']) : NULL,
+            'extra_charges'          => (isset($data['extra_charges']) && trim($data['extra_charges']) !== '') ? trim($data['extra_charges']) : NULL,
+            'tat'                    => (isset($data['tat']) && trim($data['tat']) !== '') ? trim($data['tat']) : NULL,
+            'notes'                  => (isset($data['notes']) && trim($data['notes']) !== '') ? trim($data['notes']) : NULL,
+            'status'                 => (!empty($data['status']) && in_array($data['status'], array('Active', 'Inactive'))) ? $data['status'] : 'Active',
+            'created_at'             => date('Y-m-d H:i:s'),
+            'updated_at'             => date('Y-m-d H:i:s')
+        );
+        $res = $this->db->insert('country_partner_advisories', $insert_data);
+        if ($res && isset($this->Audit_model)) {
+            $this->Audit_model->log_activity('Add Partner Advisory', 'Country ID: ' . $insert_data['destination_country_id'] . ', Partner ID: ' . $insert_data['courier_partner_id']);
+        }
+        return $res;
+    }
+
+    public function update_partner_advisory($id, $data) {
+        $this->ensure_advisories_schema();
+        $update_data = array(
+            'destination_country_id' => intval($data['destination_country_id']),
+            'courier_partner_id'     => intval($data['courier_partner_id'] ?? 0),
+            'max_weight_per_box'     => (isset($data['max_weight_per_box']) && trim($data['max_weight_per_box']) !== '') ? trim($data['max_weight_per_box']) : NULL,
+            'extra_charges'          => (isset($data['extra_charges']) && trim($data['extra_charges']) !== '') ? trim($data['extra_charges']) : NULL,
+            'tat'                    => (isset($data['tat']) && trim($data['tat']) !== '') ? trim($data['tat']) : NULL,
+            'notes'                  => (isset($data['notes']) && trim($data['notes']) !== '') ? trim($data['notes']) : NULL,
+            'status'                 => (!empty($data['status']) && in_array($data['status'], array('Active', 'Inactive'))) ? $data['status'] : 'Active',
+            'updated_at'             => date('Y-m-d H:i:s')
+        );
+        $this->db->where('id', intval($id));
+        $res = $this->db->update('country_partner_advisories', $update_data);
+        if ($res && isset($this->Audit_model)) {
+            $this->Audit_model->log_activity('Update Partner Advisory', 'Advisory ID: ' . $id);
+        }
+        return $res;
+    }
+
+    public function delete_partner_advisory($id) {
+        $this->ensure_advisories_schema();
+        $this->db->where('id', intval($id));
+        $res = $this->db->update('country_partner_advisories', array(
+            'deleted_at' => date('Y-m-d H:i:s'),
+            'status'     => 'Inactive'
+        ));
+        if ($res && isset($this->Audit_model)) {
+            $this->Audit_model->log_activity('Delete Partner Advisory', 'Advisory ID: ' . $id);
+        }
+        return $res;
+    }
+
+    public function toggle_partner_advisory_status($id) {
+        $this->ensure_advisories_schema();
+        $row = $this->db->select('id, status')->where('id', intval($id))->where('deleted_at IS NULL')->get('country_partner_advisories')->row();
+        if ($row) {
+            $new_status = ($row->status === 'Active') ? 'Inactive' : 'Active';
+            $this->db->where('id', intval($id))->update('country_partner_advisories', array('status' => $new_status, 'updated_at' => date('Y-m-d H:i:s')));
+            return $new_status;
+        }
+        return FALSE;
     }
 }

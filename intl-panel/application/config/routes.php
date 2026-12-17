@@ -64,6 +64,13 @@ $route['restricted-items/add'] = 'masters/add_restricted_item';
 $route['restricted-items/edit/(:num)'] = 'masters/edit_restricted_items/$1';
 $route['restricted-items/delete/(:num)/(:any)'] = 'masters/delete_restricted_item/$1/$2';
 
+$route['partner-advisories'] = 'masters/partner_advisories';
+$route['partner-advisories/add'] = 'masters/add_partner_advisory';
+$route['partner-advisories/edit/(:num)'] = 'masters/edit_partner_advisory/$1';
+$route['partner-advisories/get/(:num)'] = 'masters/get_partner_advisory_json/$1';
+$route['partner-advisories/delete/(:num)'] = 'masters/delete_partner_advisory/$1';
+$route['partner-advisories/toggle-status/(:num)'] = 'masters/toggle_partner_advisory_status/$1';
+
 $route['charge-types'] = 'masters/charge_types';
 $route['charge-types/add'] = 'masters/add_charge_type';
 $route['charge-types/edit/(:num)'] = 'masters/edit_charge_type/$1';

@@ -564,14 +564,13 @@ class Shipment_model extends CI_Model {
         // 6. Update invoice if exists
         $invoice = $this->db->get_where('invoices', array('shipment_id' => $shipment_id))->row();
         if ($invoice) {
-            $amount = $data['estimated_charges'];
-            $tax_percentage = 18.00;
-            $tax_amount = ($amount * $tax_percentage) / 100;
-            $final_amount = $amount + $tax_amount;
+            $final_amount = round(floatval($data['estimated_charges']), 2);
+            $base_amount  = round($final_amount / 1.18, 2);
+            $tax_amount   = round($final_amount - $base_amount, 2);
 
             $this->db->where('id', $invoice->id);
             $this->db->update('invoices', array(
-                'total_amount' => $amount,
+                'total_amount' => $base_amount,
                 'tax_amount' => $tax_amount,
                 'final_amount' => $final_amount,
                 'updated_at' => date('Y-m-d H:i:s')

@@ -298,15 +298,15 @@ class Customer_model extends CI_Model {
         // Generate Invoice Number
         $invoice_no = 'INV-' . strtoupper(bin2hex(random_bytes(4)));
 
-        $tax_percentage = 18.00; // Standard shipping tax
-        $tax_amount = ($amount * $tax_percentage) / 100;
-        $final_amount = $amount + $tax_amount;
+        $final_amount = round(floatval($amount), 2);
+        $base_amount  = round($final_amount / 1.18, 2);
+        $tax_amount   = round($final_amount - $base_amount, 2);
 
         $invoice_data = array(
             'shipment_id' => $shipment_id,
             'invoice_number' => $invoice_no,
             'invoice_date' => date('Y-m-d'),
-            'total_amount' => $amount,
+            'total_amount' => $base_amount,
             'tax_amount' => $tax_amount,
             'discount_amount' => 0.00,
             'final_amount' => $final_amount,

@@ -95,7 +95,9 @@
                       <option value="">-- Select Destination Country --</option>
                       <?php if (!empty($countries)): ?>
                         <?php foreach ($countries as $c): ?>
-                          <option value="<?php echo $c->id; ?>" <?php echo ($c->country_name === 'United States' || $c->country_name === 'United Arab Emirates') ? '' : ''; ?>>
+                          <option value="<?php echo $c->id; ?>"
+                                  data-restricted="<?php echo htmlspecialchars($c->restricted_items ?? ''); ?>"
+                                  data-customs="<?php echo !empty($c->customs_required) ? 1 : 0; ?>">
                             <?php echo htmlspecialchars($c->country_name); ?> (<?php echo $c->country_code; ?>)
                           </option>
                         <?php endforeach; ?>
@@ -322,6 +324,11 @@
                       <span style="font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 600;">Shipment:</span>
                       <span id="res_summary_type" class="label label-default" style="font-size: 11px; margin-left: 4px;">-</span>
                     </div>
+                    <div>
+                      <button type="button" id="btnShowCountryAdvisory" class="btn btn-warning btn-xs" style="display: none; font-weight: 600;" onclick="openLastAdvisoryPopup();">
+                        <i class="fa fa-exclamation-triangle"></i> Restrictions &amp; Info
+                      </button>
+                    </div>
                   </div>
 
                   <!-- ODA Alert Box (if detected) -->
@@ -368,6 +375,42 @@
         </div>
       </div>
 
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================== -->
+<!-- NESTED POPUP MODAL: COUNTRY RESTRICTIONS & PARTNER ADVISORY -->
+<!-- ============================================================== -->
+<div class="modal fade" id="rateAdvisoryModal" tabindex="-1" role="dialog" style="z-index: 1085 !important;">
+  <div class="modal-dialog modal-md" role="document" style="margin-top: 70px;">
+    <div class="modal-content" style="border-radius: 8px; overflow: hidden; box-shadow: 0 12px 35px rgba(0,0,0,0.35);">
+      <div class="modal-header" style="background: linear-gradient(135deg, #b45309 0%, #d97706 100%); color: #fff; padding: 14px 20px;">
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color: #fff; opacity: 0.9;">
+          <span aria-hidden="true">&times;</span>
+        </button>
+        <h4 class="modal-title" style="font-weight: 700; font-size: 16px;">
+          <i class="fa fa-exclamation-triangle"></i> Shipping Advisory: <span id="adv_modal_title"></span>
+        </h4>
+      </div>
+      <div class="modal-body" style="padding: 18px 20px; background: #fffbeb;">
+        <div id="adv_customs_row" style="margin-bottom: 12px;"></div>
+        <div id="adv_restricted_box" style="margin-bottom: 12px;">
+          <strong style="font-size: 12px; color: #991b1b; text-transform: uppercase; display: block; margin-bottom: 5px;">
+            <i class="fa fa-ban"></i> Prohibited &amp; Restricted Items
+          </strong>
+          <div id="adv_restricted_content" style="background: #fff; border: 1px solid #fecaca; border-radius: 5px; padding: 8px 10px;"></div>
+        </div>
+        <div id="adv_partner_details" style="display: none; background: #fff; border: 1px solid #fde68a; border-radius: 5px; padding: 10px 12px; font-size: 12px; color: #334155;">
+          <div id="adv_max_wt_row" style="margin-bottom: 6px; display: none;"><strong><i class="fa fa-balance-scale text-primary"></i> Max Weight Per Box:</strong> <span id="adv_max_wt_val"></span></div>
+          <div id="adv_tat_row" style="margin-bottom: 6px; display: none;"><strong><i class="fa fa-clock-o text-info"></i> TAT:</strong> <span id="adv_tat_val"></span></div>
+          <div id="adv_extra_row" style="margin-bottom: 6px; display: none;"><strong><i class="fa fa-plus-circle text-warning"></i> Extra Charges:</strong> <span id="adv_extra_val"></span></div>
+          <div id="adv_notes_row" style="margin-bottom: 0; display: none;"><strong><i class="fa fa-sticky-note-o text-muted"></i> Notes:</strong> <span id="adv_notes_val"></span></div>
+        </div>
+      </div>
+      <div class="modal-footer" style="background: #fff; padding: 10px 18px;">
+        <button type="button" class="btn btn-warning btn-sm" data-dismiss="modal" style="font-weight: 600;">Acknowledge &amp; Close</button>
+      </div>
     </div>
   </div>
 </div>
@@ -644,6 +687,10 @@
     }
     $('#res_summary_type').text(shipLabel);
 
+    window._lastCalcResult = data;
+    var hasGlobalAdvisory = !!(data.restricted_items || data.customs_required || data.selected_advisory);
+    $('#btnShowCountryAdvisory').toggle(hasGlobalAdvisory);
+
     // ODA Banner & Deliverability
     var hasOda = false;
     var odaNote = '';
@@ -698,6 +745,19 @@
                     '&service=' + encodeURIComponent(q.service_type) + 
                     '&weight=' + data.chargeable_weight;
 
+      var quoteAdvData = {
+        country: data.destination_country,
+        partner: q.partner_name,
+        restricted_items: data.restricted_items || '',
+        customs_required: data.customs_required || 0,
+        advisory: q.advisory || null,
+        transit_estimate: q.transit_estimate || ''
+      };
+      var hasQuoteAdv = !!(quoteAdvData.restricted_items || quoteAdvData.customs_required || quoteAdvData.advisory);
+      var advBtnHtml = hasQuoteAdv
+        ? '<button type="button" class="btn btn-warning btn-xs btn-block btn-quote-advisory" data-adv="' + escapeHtml(JSON.stringify(quoteAdvData)) + '" style="margin-top: 5px; font-weight: 600; border-radius: 4px;"><i class="fa fa-exclamation-triangle"></i> Restrictions / Info</button>'
+        : '';
+
       var cardHtml = 
         '<div class="box box-solid" style="margin-bottom: 0; border-radius: 8px; ' + cardBorder + ' box-shadow: 0 2px 6px rgba(0,0,0,0.04); transition: transform 0.2s;" onmouseover="this.style.transform=\'translateY(-2px)\'" onmouseout="this.style.transform=\'translateY(0)\'">' +
           '<div class="box-body" style="padding: 14px 18px;">' +
@@ -735,6 +795,7 @@
                 '<a href="' + bookUrl + '" class="btn btn-success btn-sm btn-block" style="font-weight: 600; border-radius: 4px; padding: 5px 10px;">' +
                   '<i class="fa fa-arrow-right"></i> Book Now' +
                 '</a>' +
+                advBtnHtml +
               '</div>' +
 
             '</div>' +
@@ -745,7 +806,94 @@
     });
 
     $('#calc_state_results').slideDown();
+
+    // Auto-show pop-up when a specific partner is selected and advisory/restrictions exist
+    var selectedPartnerId = $('#calc_partner').val();
+    if (selectedPartnerId && selectedPartnerId !== '0' && hasGlobalAdvisory) {
+      showRateAdvisoryPopup({
+        country: data.destination_country,
+        partner: $('#calc_partner option:selected').text().trim(),
+        restricted_items: data.restricted_items || '',
+        customs_required: data.customs_required || 0,
+        advisory: data.selected_advisory || (data.quotes[0] ? data.quotes[0].advisory : null),
+        transit_estimate: (data.quotes[0] ? data.quotes[0].transit_estimate : '')
+      });
+    }
   }
+
+  window.openLastAdvisoryPopup = function() {
+    var d = window._lastCalcResult;
+    if (!d) return;
+    var pId = $('#calc_partner').val();
+    showRateAdvisoryPopup({
+      country: d.destination_country,
+      partner: (pId && pId !== '0') ? $('#calc_partner option:selected').text().trim() : 'All Carriers',
+      restricted_items: d.restricted_items || '',
+      customs_required: d.customs_required || 0,
+      advisory: d.selected_advisory || null,
+      transit_estimate: ''
+    });
+  };
+
+  window.showRateAdvisoryPopup = function(info) {
+    var title = info.country + (info.partner ? ' — ' + info.partner : '');
+    $('#adv_modal_title').text(title);
+
+    if (info.customs_required == 1) {
+      $('#adv_customs_row').html('<span class="label label-warning" style="font-size: 11px; padding: 4px 8px;"><i class="fa fa-shield"></i> Customs Invoice Required: YES</span>');
+    } else {
+      $('#adv_customs_row').html('<span class="label label-default" style="font-size: 11px; padding: 4px 8px;">Customs Invoice Required: No</span>');
+    }
+
+    if (info.restricted_items && info.restricted_items.trim() !== '') {
+      var items = info.restricted_items.split(',');
+      var badges = '';
+      $.each(items, function(i, it) {
+        var t = it.trim();
+        if (t) {
+          badges += '<span class="label label-danger" style="display: inline-block; margin: 2px 4px 2px 0; font-size: 11px; padding: 4px 6px;"><i class="fa fa-ban"></i> ' + escapeHtml(t) + '</span>';
+        }
+      });
+      $('#adv_restricted_content').html(badges);
+    } else {
+      $('#adv_restricted_content').html('<span class="text-success" style="font-size: 12px;"><i class="fa fa-check-circle"></i> No specific restricted items cataloged for this country.</span>');
+    }
+
+    var adv = info.advisory || {};
+    var maxWt = adv.max_weight_per_box || '';
+    var tat = adv.tat || info.transit_estimate || '';
+    var extra = adv.extra_charges || '';
+    var notes = adv.notes || '';
+
+    $('#adv_max_wt_row').toggle(!!maxWt);
+    $('#adv_max_wt_val').text(maxWt);
+    $('#adv_tat_row').toggle(!!tat);
+    $('#adv_tat_val').text(tat);
+    $('#adv_extra_row').toggle(!!extra);
+    $('#adv_extra_val').text(extra);
+    $('#adv_notes_row').toggle(!!notes);
+    $('#adv_notes_val').text(notes);
+
+    if (maxWt || tat || extra || notes) {
+      $('#adv_partner_details').show();
+    } else {
+      $('#adv_partner_details').hide();
+    }
+
+    var $advModal = $('#rateAdvisoryModal');
+    if ($advModal.parent().not('body').length) {
+      $advModal.appendTo('body');
+    }
+    $advModal.modal('show');
+  };
+
+  $(document).on('click', '.btn-quote-advisory', function() {
+    var raw = $(this).attr('data-adv');
+    if (!raw) return;
+    try {
+      showRateAdvisoryPopup(JSON.parse(raw));
+    } catch (e) {}
+  });
 
   function updatePartnerRateFieldsVisibility() {
     var partnerId = $('#calc_partner').val();

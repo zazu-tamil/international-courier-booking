@@ -2777,5 +2777,75 @@ class Masters extends CI_Controller {
 
         redirect('oda-charges');
     }
+
+    // =========================================================================
+    // --- COUNTRY & PARTNER ADVISORIES (Max Weight, Extra Charges, TAT) ---
+    // =========================================================================
+
+    public function partner_advisories() {
+        $data['page_title']       = 'Country & Partner Advisories';
+        $data['advisories']       = $this->Master_model->get_partner_advisories();
+        $data['countries']        = $this->Master_model->get_countries();
+        $data['courier_partners'] = $this->Master_model->get_courier_partners();
+        $data['view_path']        = 'masters/partner_advisories_list';
+        $this->load->view('templates/dashboard_layout', $data);
+    }
+
+    public function add_partner_advisory() {
+        $this->form_validation->set_rules('destination_country_id', 'Destination Country', 'required|numeric');
+        $this->form_validation->set_rules('courier_partner_id', 'Courier Partner', 'numeric');
+
+        if ($this->form_validation->run() === FALSE) {
+            $this->session->set_flashdata('error', validation_errors('<div>', '</div>'));
+        } else {
+            $post = $this->input->post(NULL, TRUE);
+            $this->Master_model->add_partner_advisory($post);
+            $this->session->set_flashdata('success', 'Country & Partner advisory added successfully.');
+        }
+        redirect('partner-advisories');
+    }
+
+    public function edit_partner_advisory($id = NULL) {
+        if (!$id) {
+            $id = $this->input->post('id');
+        }
+        $this->form_validation->set_rules('destination_country_id', 'Destination Country', 'required|numeric');
+        $this->form_validation->set_rules('courier_partner_id', 'Courier Partner', 'numeric');
+
+        if ($this->form_validation->run() === FALSE) {
+            $this->session->set_flashdata('error', validation_errors('<div>', '</div>'));
+        } else {
+            $post = $this->input->post(NULL, TRUE);
+            $this->Master_model->update_partner_advisory($id, $post);
+            $this->session->set_flashdata('success', 'Country & Partner advisory updated successfully.');
+        }
+        redirect('partner-advisories');
+    }
+
+    public function get_partner_advisory_json($id) {
+        $row = $this->Master_model->get_partner_advisories($id);
+        if ($row) {
+            echo json_encode(array('status' => 'success', 'data' => $row));
+        } else {
+            echo json_encode(array('status' => 'error', 'message' => 'Advisory not found.'));
+        }
+        exit;
+    }
+
+    public function delete_partner_advisory($id) {
+        $this->Master_model->delete_partner_advisory($id);
+        $this->session->set_flashdata('success', 'Partner advisory deleted.');
+        redirect('partner-advisories');
+    }
+
+    public function toggle_partner_advisory_status($id) {
+        $new_status = $this->Master_model->toggle_partner_advisory_status($id);
+        if ($new_status) {
+            $this->session->set_flashdata('success', "Advisory status updated to {$new_status}.");
+        } else {
+            $this->session->set_flashdata('error', 'Failed to update advisory status.');
+        }
+        redirect('partner-advisories');
+    }
 }
 
