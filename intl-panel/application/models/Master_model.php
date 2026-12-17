@@ -2444,7 +2444,8 @@ class Master_model extends CI_Model {
             // Total is base shipping charges + ODA charge (if applicable)
             $total = $base_rate + $oda_amount;
 
-            $advisory = $this->get_advisory_for_calculator($dest_id, $partner_id_curr);
+            $advisory = $this->get_advisory_for_calculator($dest_id, $partner_id_curr, $service_type_curr, $state);
+            $box_allowance = $this->compute_box_allowance($weight, $advisory);
 
             $quotes[] = array(
                 'partner_id'         => $partner_id_curr,
@@ -2464,8 +2465,12 @@ class Master_model extends CI_Model {
                 'postal_code'        => ($applied_slab && !empty($applied_slab->postal_code)) ? $applied_slab->postal_code : '',
                 'state'              => ($applied_slab && !empty($applied_slab->state)) ? $applied_slab->state : '',
                 'city'               => ($applied_slab && !empty($applied_slab->city)) ? $applied_slab->city : '',
+                'box_allowance'      => $box_allowance,
                 'advisory'           => $advisory ? array(
                     'max_weight_per_box' => $advisory->max_weight_per_box ?: '',
+                    'max_box_weight_kg'  => $advisory->max_box_weight_kg ?: '',
+                    'service_type'       => $advisory->service_type ?: '',
+                    'state'              => $advisory->state ?: '',
                     'extra_charges'      => $advisory->extra_charges ?: '',
                     'tat'                => $advisory->tat ?: '',
                     'notes'              => $advisory->notes ?: ''
@@ -2482,7 +2487,8 @@ class Master_model extends CI_Model {
             $quotes[0]['is_cheapest'] = TRUE;
         }
 
-        $selected_advisory = ($partner_id > 0) ? $this->get_advisory_for_calculator($dest_id, $partner_id) : NULL;
+        $selected_advisory = ($partner_id > 0) ? $this->get_advisory_for_calculator($dest_id, $partner_id, $service_type, $state) : NULL;
+        $selected_box_allowance = ($partner_id > 0) ? $this->compute_box_allowance($weight, $selected_advisory) : NULL;
 
         return array(
             'status'              => 'success',
@@ -2490,8 +2496,12 @@ class Master_model extends CI_Model {
             'country_code'        => $country->country_code,
             'restricted_items'    => isset($country->restricted_items) ? (string)$country->restricted_items : '',
             'customs_required'    => !empty($country->customs_required) ? 1 : 0,
+            'selected_box_allowance' => $selected_box_allowance,
             'selected_advisory'   => $selected_advisory ? array(
                 'max_weight_per_box' => $selected_advisory->max_weight_per_box ?: '',
+                'max_box_weight_kg'  => $selected_advisory->max_box_weight_kg ?: '',
+                'service_type'       => $selected_advisory->service_type ?: '',
+                'state'              => $selected_advisory->state ?: '',
                 'extra_charges'      => $selected_advisory->extra_charges ?: '',
                 'tat'                => $selected_advisory->tat ?: '',
                 'notes'              => $selected_advisory->notes ?: ''
@@ -2568,6 +2578,9 @@ class Master_model extends CI_Model {
               `id` INT(11) NOT NULL AUTO_INCREMENT,
               `destination_country_id` INT(11) NOT NULL,
               `courier_partner_id` INT(11) NOT NULL DEFAULT 0,
+              `service_type` VARCHAR(50) NULL DEFAULT NULL,
+              `state` VARCHAR(100) NULL DEFAULT NULL,
+              `max_box_weight_kg` DECIMAL(8,3) NULL DEFAULT NULL,
               `max_weight_per_box` VARCHAR(100) NULL DEFAULT NULL,
               `extra_charges` TEXT NULL DEFAULT NULL,
               `tat` VARCHAR(100) NULL DEFAULT NULL,
@@ -2582,6 +2595,18 @@ class Master_model extends CI_Model {
               KEY `idx_adv_deleted` (`deleted_at`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
             $this->db->query($sql);
+        } else {
+            $adv_cols = array(
+                'service_type'      => "VARCHAR(50) NULL DEFAULT NULL AFTER `courier_partner_id`",
+                'state'             => "VARCHAR(100) NULL DEFAULT NULL AFTER `service_type`",
+                'max_box_weight_kg' => "DECIMAL(8,3) NULL DEFAULT NULL AFTER `state`"
+            );
+            foreach ($adv_cols as $col_name => $col_def) {
+                $c_check = $this->db->query("SHOW COLUMNS FROM `country_partner_advisories` LIKE '{$col_name}'");
+                if (!$c_check || $c_check->num_rows() == 0) {
+                    $this->db->query("ALTER TABLE `country_partner_advisories` ADD COLUMN `{$col_name}` {$col_def}");
+                }
+            }
         }
     }
 
@@ -2605,40 +2630,111 @@ class Master_model extends CI_Model {
         return ($q) ? $q->result() : array();
     }
 
-    public function get_advisory_for_calculator($country_id, $partner_id = 0) {
+    public function get_advisory_for_calculator($country_id, $partner_id = 0, $service_type = '', $state = '') {
         $this->ensure_advisories_schema();
         $country_id = intval($country_id);
         $partner_id = intval($partner_id);
+        $service_type = trim((string)$service_type);
+        $state = trim((string)$state);
         if ($country_id <= 0) return NULL;
 
+        $this->db->where('destination_country_id', $country_id);
         if ($partner_id > 0) {
-            $q = $this->db->where('destination_country_id', $country_id)
-                          ->where('courier_partner_id', $partner_id)
-                          ->where('status', 'Active')
-                          ->where('deleted_at IS NULL')
-                          ->limit(1)
-                          ->get('country_partner_advisories');
-            if ($q && $q->num_rows() > 0) {
-                return $q->row();
+            $this->db->where_in('courier_partner_id', array($partner_id, 0));
+        } else {
+            $this->db->where('courier_partner_id', 0);
+        }
+        $this->db->where('status', 'Active');
+        $this->db->where('deleted_at IS NULL');
+        $rows = $this->db->get('country_partner_advisories')->result();
+
+        if (empty($rows)) return NULL;
+
+        $best_row = NULL;
+        $best_score = -1;
+        foreach ($rows as $row) {
+            $row_srv   = trim((string)($row->service_type ?? ''));
+            $row_state = trim((string)($row->state ?? ''));
+
+            // Skip if row specifies a different service_type or state
+            if ($row_srv !== '' && ($service_type === '' || $service_type === 'All' || strcasecmp($row_srv, $service_type) !== 0)) {
+                continue;
+            }
+            if ($row_state !== '' && ($state === '' || strcasecmp($row_state, $state) !== 0)) {
+                continue;
+            }
+
+            $score = 0;
+            if (intval($row->courier_partner_id) === $partner_id && $partner_id > 0) $score += 4;
+            if ($row_srv !== '')   $score += 2;
+            if ($row_state !== '') $score += 1;
+
+            if ($score > $best_score) {
+                $best_score = $score;
+                $best_row = $row;
             }
         }
 
-        // Fallback to country-wide (courier_partner_id = 0)
-        $q = $this->db->where('destination_country_id', $country_id)
-                      ->where('courier_partner_id', 0)
-                      ->where('status', 'Active')
-                      ->where('deleted_at IS NULL')
-                      ->limit(1)
-                      ->get('country_partner_advisories');
-        return ($q && $q->num_rows() > 0) ? $q->row() : NULL;
+        return $best_row;
+    }
+
+    public function compute_box_allowance($weight, $advisory) {
+        if (!$advisory) return NULL;
+        $limit = 0.0;
+        if (!empty($advisory->max_box_weight_kg) && floatval($advisory->max_box_weight_kg) > 0) {
+            $limit = floatval($advisory->max_box_weight_kg);
+        } elseif (!empty($advisory->max_weight_per_box) && preg_match('/([0-9]+(?:\.[0-9]+)?)/', $advisory->max_weight_per_box, $m)) {
+            $limit = floatval($m[1]);
+        }
+
+        if ($limit <= 0) return NULL;
+
+        $weight = floatval($weight);
+        $exceeded = ($weight > $limit);
+        $full_boxes = (int) floor($weight / $limit);
+        $remainder = round($weight - ($full_boxes * $limit), 3);
+        $total_boxes = $exceeded ? ($full_boxes + ($remainder > 0 ? 1 : 0)) : 1;
+
+        $split_parts = array();
+        if ($exceeded) {
+            if ($full_boxes > 0) {
+                $split_parts[] = $full_boxes . ' x ' . rtrim(rtrim(number_format($limit, 3, '.', ''), '0'), '.') . ' kg';
+            }
+            if ($remainder > 0) {
+                $split_parts[] = '1 x ' . rtrim(rtrim(number_format($remainder, 3, '.', ''), '0'), '.') . ' kg';
+            }
+        }
+        $split_summary = implode(' + ', $split_parts);
+        $alert_msg = $exceeded
+            ? "Maximum {$limit} kg/box allowed under one AWB. For {$weight} kg, pack into {$total_boxes} boxes ({$split_summary})."
+            : "Within single-box limit (Max {$limit} kg/box).";
+
+        return array(
+            'limit_kg'      => $limit,
+            'weight_kg'     => $weight,
+            'exceeded'      => $exceeded,
+            'total_boxes'   => $total_boxes,
+            'split_summary' => $split_summary,
+            'alert_message' => $alert_msg
+        );
     }
 
     public function add_partner_advisory($data) {
         $this->ensure_advisories_schema();
+        $max_kg = (isset($data['max_box_weight_kg']) && is_numeric($data['max_box_weight_kg']) && floatval($data['max_box_weight_kg']) > 0)
+            ? round(floatval($data['max_box_weight_kg']), 3)
+            : NULL;
+        $max_label = (isset($data['max_weight_per_box']) && trim($data['max_weight_per_box']) !== '')
+            ? trim($data['max_weight_per_box'])
+            : ($max_kg !== NULL ? rtrim(rtrim(number_format($max_kg, 3, '.', ''), '0'), '.') . ' kg / box' : NULL);
+
         $insert_data = array(
             'destination_country_id' => intval($data['destination_country_id']),
             'courier_partner_id'     => intval($data['courier_partner_id'] ?? 0),
-            'max_weight_per_box'     => (isset($data['max_weight_per_box']) && trim($data['max_weight_per_box']) !== '') ? trim($data['max_weight_per_box']) : NULL,
+            'service_type'           => (isset($data['service_type']) && trim($data['service_type']) !== '') ? trim($data['service_type']) : NULL,
+            'state'                  => (isset($data['state']) && trim($data['state']) !== '') ? trim($data['state']) : NULL,
+            'max_box_weight_kg'      => $max_kg,
+            'max_weight_per_box'     => $max_label,
             'extra_charges'          => (isset($data['extra_charges']) && trim($data['extra_charges']) !== '') ? trim($data['extra_charges']) : NULL,
             'tat'                    => (isset($data['tat']) && trim($data['tat']) !== '') ? trim($data['tat']) : NULL,
             'notes'                  => (isset($data['notes']) && trim($data['notes']) !== '') ? trim($data['notes']) : NULL,
@@ -2655,10 +2751,20 @@ class Master_model extends CI_Model {
 
     public function update_partner_advisory($id, $data) {
         $this->ensure_advisories_schema();
+        $max_kg = (isset($data['max_box_weight_kg']) && is_numeric($data['max_box_weight_kg']) && floatval($data['max_box_weight_kg']) > 0)
+            ? round(floatval($data['max_box_weight_kg']), 3)
+            : NULL;
+        $max_label = (isset($data['max_weight_per_box']) && trim($data['max_weight_per_box']) !== '')
+            ? trim($data['max_weight_per_box'])
+            : ($max_kg !== NULL ? rtrim(rtrim(number_format($max_kg, 3, '.', ''), '0'), '.') . ' kg / box' : NULL);
+
         $update_data = array(
             'destination_country_id' => intval($data['destination_country_id']),
             'courier_partner_id'     => intval($data['courier_partner_id'] ?? 0),
-            'max_weight_per_box'     => (isset($data['max_weight_per_box']) && trim($data['max_weight_per_box']) !== '') ? trim($data['max_weight_per_box']) : NULL,
+            'service_type'           => (isset($data['service_type']) && trim($data['service_type']) !== '') ? trim($data['service_type']) : NULL,
+            'state'                  => (isset($data['state']) && trim($data['state']) !== '') ? trim($data['state']) : NULL,
+            'max_box_weight_kg'      => $max_kg,
+            'max_weight_per_box'     => $max_label,
             'extra_charges'          => (isset($data['extra_charges']) && trim($data['extra_charges']) !== '') ? trim($data['extra_charges']) : NULL,
             'tat'                    => (isset($data['tat']) && trim($data['tat']) !== '') ? trim($data['tat']) : NULL,
             'notes'                  => (isset($data['notes']) && trim($data['notes']) !== '') ? trim($data['notes']) : NULL,

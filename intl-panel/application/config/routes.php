@@ -20,6 +20,7 @@ $route['change-password'] = 'auth/change_password';
 $route['dashboard'] = 'dashboard/index';
 $route['dashboard/calculate-rate'] = 'dashboard/calculate_rate_ajax';
 $route['dashboard/oda-suggestions'] = 'dashboard/oda_suggestions_ajax';
+$route['dashboard/box-allowance'] = 'dashboard/box_allowance_ajax';
 
 // Master Data Modules
 $route['branches'] = 'masters/branches';

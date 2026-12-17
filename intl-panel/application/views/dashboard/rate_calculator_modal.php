@@ -166,6 +166,10 @@
                       <span style="font-size: 11px; font-weight: 600; color: #1e40af;">Chargeable Weight:</span>
                       <span id="live_chargeable_display" style="font-size: 13px; font-weight: 700; color: #1d4ed8;">0.500 KG</span>
                     </div>
+                    <!-- Live Box Allowance Warning -->
+                    <div id="live_box_allowance_alert" style="display: none; margin-top: 6px; background: #fef3c7; border: 1px solid #f59e0b; border-left: 4px solid #d97706; border-radius: 4px; padding: 6px 10px; font-size: 11px; color: #92400e;">
+                      <i class="fa fa-cubes text-warning"></i> <span id="live_box_allowance_text"></span>
+                    </div>
                   </div>
 
                   <!-- Optional Filters: Partner, Service Type & Transit Mode -->
@@ -394,6 +398,10 @@
         </h4>
       </div>
       <div class="modal-body" style="padding: 18px 20px; background: #fffbeb;">
+        <div id="adv_box_allowance_box" style="display: none; background: #fef2f2; border: 1px solid #f87171; border-left: 4px solid #dc2626; border-radius: 5px; padding: 10px 12px; margin-bottom: 12px; color: #991b1b; font-size: 12px;">
+          <strong style="display: block; margin-bottom: 3px;"><i class="fa fa-cubes"></i> Multi-Box Packing Alert (Weight Exceeds Box Limit)</strong>
+          <span id="adv_box_allowance_msg"></span>
+        </div>
         <div id="adv_customs_row" style="margin-bottom: 12px;"></div>
         <div id="adv_restricted_box" style="margin-bottom: 12px;">
           <strong style="font-size: 12px; color: #991b1b; text-transform: uppercase; display: block; margin-bottom: 5px;">
@@ -409,7 +417,8 @@
         </div>
       </div>
       <div class="modal-footer" style="background: #fff; padding: 10px 18px;">
-        <button type="button" class="btn btn-warning btn-sm" data-dismiss="modal" style="font-weight: 600;">Acknowledge &amp; Close</button>
+        <button type="button" class="btn btn-default btn-sm" data-dismiss="modal">Close</button>
+        <a href="#" id="adv_proceed_book_btn" class="btn btn-success btn-sm" style="display: none; font-weight: 600;"><i class="fa fa-arrow-right"></i> Acknowledge &amp; Proceed to Book</a>
       </div>
     </div>
   </div>
@@ -458,7 +467,35 @@
       $('#live_chargeable_box').css({'background': '#eff6ff', 'border-color': '#bfdbfe'});
       $('#live_chargeable_display').css('color', '#1d4ed8').text(text);
     }
+    checkLiveBoxAllowance(chargeable);
   };
+
+  var boxAllowanceTimer = null;
+  function checkLiveBoxAllowance(chargeableWeight) {
+    var countryId = $('#calc_dest_country').val();
+    var partnerId = $('#calc_partner').val();
+    if (!countryId || !partnerId || partnerId === '0') {
+      $('#live_box_allowance_alert').hide();
+      return;
+    }
+    if (boxAllowanceTimer) clearTimeout(boxAllowanceTimer);
+    boxAllowanceTimer = setTimeout(function() {
+      $.getJSON('<?php echo site_url("dashboard/box-allowance"); ?>', {
+        country_id: countryId,
+        partner_id: partnerId,
+        service_type: $('#calc_service').val() || '',
+        state: $('#calc_state').val() || '',
+        weight: chargeableWeight || parseFloat($('#calc_actual_weight').val()) || 0.5
+      }, function(res) {
+        if (res && res.status === 'success' && res.box_allowance && res.box_allowance.exceeded) {
+          $('#live_box_allowance_text').html('<strong>Box Limit (' + res.box_allowance.limit_kg + ' kg/box):</strong> ' + escapeHtml(res.box_allowance.alert_message));
+          $('#live_box_allowance_alert').slideDown();
+        } else {
+          $('#live_box_allowance_alert').hide();
+        }
+      });
+    }, 250);
+  }
 
   window.setWeightPreset = function(val) {
     $('#calc_actual_weight').val(val);
@@ -688,7 +725,7 @@
     $('#res_summary_type').text(shipLabel);
 
     window._lastCalcResult = data;
-    var hasGlobalAdvisory = !!(data.restricted_items || data.customs_required || data.selected_advisory);
+    var hasGlobalAdvisory = !!(data.restricted_items || data.customs_required || data.selected_advisory || (data.selected_box_allowance && data.selected_box_allowance.exceeded));
     $('#btnShowCountryAdvisory').toggle(hasGlobalAdvisory);
 
     // ODA Banner & Deliverability
@@ -751,11 +788,16 @@
         restricted_items: data.restricted_items || '',
         customs_required: data.customs_required || 0,
         advisory: q.advisory || null,
+        box_allowance: q.box_allowance || null,
         transit_estimate: q.transit_estimate || ''
       };
-      var hasQuoteAdv = !!(quoteAdvData.restricted_items || quoteAdvData.customs_required || quoteAdvData.advisory);
+      var isBoxExceeded = !!(q.box_allowance && q.box_allowance.exceeded);
+      var hasQuoteAdv = !!(quoteAdvData.restricted_items || quoteAdvData.customs_required || quoteAdvData.advisory || isBoxExceeded);
       var advBtnHtml = hasQuoteAdv
-        ? '<button type="button" class="btn btn-warning btn-xs btn-block btn-quote-advisory" data-adv="' + escapeHtml(JSON.stringify(quoteAdvData)) + '" style="margin-top: 5px; font-weight: 600; border-radius: 4px;"><i class="fa fa-exclamation-triangle"></i> Restrictions / Info</button>'
+        ? '<button type="button" class="btn btn-warning btn-xs btn-block btn-quote-advisory" data-adv="' + escapeHtml(JSON.stringify(quoteAdvData)) + '" style="margin-top: 5px; font-weight: 600; border-radius: 4px;"><i class="fa fa-exclamation-triangle"></i> ' + (isBoxExceeded ? 'Box Limit / Info' : 'Restrictions / Info') + '</button>'
+        : '';
+      var boxBadgeHtml = isBoxExceeded
+        ? '<div style="margin-top: 4px;"><span class="label label-danger" style="font-size: 10px;"><i class="fa fa-cubes"></i> ' + q.box_allowance.total_boxes + ' Boxes Needed (Max ' + q.box_allowance.limit_kg + ' kg/box: ' + escapeHtml(q.box_allowance.split_summary) + ')</span></div>'
         : '';
 
       var cardHtml = 
@@ -777,6 +819,7 @@
                   '<span style="color: #64748b; font-size: 11px;"><i class="fa fa-clock-o"></i> ' + q.transit_estimate + '</span>' +
                 '</div>' +
                 metaHtml +
+                boxBadgeHtml +
               '</div>' +
 
               // Column 2: Cost Breakup Breakdown (Shipping charge & ODA charge only)
@@ -792,7 +835,7 @@
               '<div class="col-sm-3 col-xs-12 text-right">' +
                 '<div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 600;">Estimated Cost</div>' +
                 '<div style="font-size: 20px; font-weight: 800; color: #0f172a; margin-bottom: 6px;">₹' + parseFloat(q.total_charges).toFixed(2) + '</div>' +
-                '<a href="' + bookUrl + '" class="btn btn-success btn-sm btn-block" style="font-weight: 600; border-radius: 4px; padding: 5px 10px;">' +
+                '<a href="' + bookUrl + '" class="btn btn-success btn-sm btn-block btn-book-quote" data-exceeded="' + (isBoxExceeded ? '1' : '0') + '" data-adv="' + escapeHtml(JSON.stringify(quoteAdvData)) + '" style="font-weight: 600; border-radius: 4px; padding: 5px 10px;">' +
                   '<i class="fa fa-arrow-right"></i> Book Now' +
                 '</a>' +
                 advBtnHtml +
@@ -816,6 +859,7 @@
         restricted_items: data.restricted_items || '',
         customs_required: data.customs_required || 0,
         advisory: data.selected_advisory || (data.quotes[0] ? data.quotes[0].advisory : null),
+        box_allowance: data.selected_box_allowance || (data.quotes[0] ? data.quotes[0].box_allowance : null),
         transit_estimate: (data.quotes[0] ? data.quotes[0].transit_estimate : '')
       });
     }
@@ -831,13 +875,27 @@
       restricted_items: d.restricted_items || '',
       customs_required: d.customs_required || 0,
       advisory: d.selected_advisory || null,
+      box_allowance: d.selected_box_allowance || null,
       transit_estimate: ''
     });
   };
 
-  window.showRateAdvisoryPopup = function(info) {
+  window.showRateAdvisoryPopup = function(info, bookUrl) {
     var title = info.country + (info.partner ? ' — ' + info.partner : '');
     $('#adv_modal_title').text(title);
+
+    if (info.box_allowance && info.box_allowance.exceeded) {
+      $('#adv_box_allowance_msg').text(info.box_allowance.alert_message);
+      $('#adv_box_allowance_box').show();
+    } else {
+      $('#adv_box_allowance_box').hide();
+    }
+
+    if (bookUrl) {
+      $('#adv_proceed_book_btn').attr('href', bookUrl).show();
+    } else {
+      $('#adv_proceed_book_btn').hide();
+    }
 
     if (info.customs_required == 1) {
       $('#adv_customs_row').html('<span class="label label-warning" style="font-size: 11px; padding: 4px 8px;"><i class="fa fa-shield"></i> Customs Invoice Required: YES</span>');
@@ -895,6 +953,19 @@
     } catch (e) {}
   });
 
+  $(document).on('click', '.btn-book-quote', function(e) {
+    if ($(this).attr('data-exceeded') === '1') {
+      e.preventDefault();
+      var href = $(this).attr('href');
+      var raw = $(this).attr('data-adv');
+      try {
+        showRateAdvisoryPopup(JSON.parse(raw), href);
+      } catch (err) {
+        window.location.href = href;
+      }
+    }
+  });
+
   function updatePartnerRateFieldsVisibility() {
     var partnerId = $('#calc_partner').val();
     var showShrt = false, showZone = false, showState = false;
@@ -933,7 +1004,13 @@
   // Bind Select2 to modal when modal opens
   $(document).ready(function() {
     updatePartnerRateFieldsVisibility();
-    $('#calc_partner').on('change', updatePartnerRateFieldsVisibility);
+    $('#calc_partner').on('change', function() {
+      updatePartnerRateFieldsVisibility();
+      checkLiveBoxAllowance();
+    });
+    $('#calc_dest_country, #calc_service, #calc_state').on('change input', function() {
+      checkLiveBoxAllowance();
+    });
 
     $('#rateCalculatorModal').on('shown.bs.modal', function () {
       updatePartnerRateFieldsVisibility();

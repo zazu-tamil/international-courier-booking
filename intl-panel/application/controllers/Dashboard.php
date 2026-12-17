@@ -519,6 +519,42 @@ class Dashboard extends CI_Controller {
                 'items'      => $items
             )));
     }
+
+    /**
+     * AJAX endpoint for live box weight allowance check in Rate Calculator
+     */
+    public function box_allowance_ajax() {
+        if ($this->session->userdata('role_id') != 1) {
+            $this->output
+                ->set_status_header(403)
+                ->set_content_type('application/json')
+                ->set_output(json_encode(array('status' => 'error', 'message' => 'Access Denied.')));
+            return;
+        }
+
+        $country_id   = intval($this->input->get_post('country_id'));
+        $partner_id   = intval($this->input->get_post('partner_id'));
+        $service_type = trim((string)$this->input->get_post('service_type'));
+        $state        = trim((string)$this->input->get_post('state'));
+        $weight       = floatval($this->input->get_post('weight'));
+
+        if ($country_id <= 0 || $partner_id <= 0 || $weight <= 0) {
+            $this->output
+                ->set_content_type('application/json')
+                ->set_output(json_encode(array('status' => 'success', 'box_allowance' => NULL)));
+            return;
+        }
+
+        $advisory = $this->Master_model->get_advisory_for_calculator($country_id, $partner_id, $service_type, $state);
+        $allowance = $this->Master_model->compute_box_allowance($weight, $advisory);
+
+        $this->output
+            ->set_content_type('application/json')
+            ->set_output(json_encode(array(
+                'status'        => 'success',
+                'box_allowance' => $allowance
+            )));
+    }
 }
 
 

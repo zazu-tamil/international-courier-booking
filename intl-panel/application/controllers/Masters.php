@@ -2787,6 +2787,7 @@ class Masters extends CI_Controller {
         $data['advisories']       = $this->Master_model->get_partner_advisories();
         $data['countries']        = $this->Master_model->get_countries();
         $data['courier_partners'] = $this->Master_model->get_courier_partners();
+        $data['service_types']    = $this->Master_model->get_service_types();
         $data['view_path']        = 'masters/partner_advisories_list';
         $this->load->view('templates/dashboard_layout', $data);
     }

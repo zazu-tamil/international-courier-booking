@@ -16,6 +16,7 @@
               <th style="width: 45px;">#</th>
               <th>Country</th>
               <th>Courier Partner</th>
+              <th>Service / State</th>
               <th>Max Weight / Box</th>
               <th>Extra Charges</th>
               <th>TAT</th>
@@ -37,7 +38,15 @@
                       <span class="label label-info"><?php echo htmlspecialchars($a->partner_name); ?></span>
                     <?php endif; ?>
                   </td>
-                  <td><?php echo !empty($a->max_weight_per_box) ? htmlspecialchars($a->max_weight_per_box) : '<span class="text-muted">-</span>'; ?></td>
+                  <td>
+                    <?php
+                      $scope_parts = array();
+                      if (!empty($a->service_type)) $scope_parts[] = '<span class="label label-primary">' . htmlspecialchars($a->service_type) . '</span>';
+                      if (!empty($a->state)) $scope_parts[] = '<span class="label label-default">' . htmlspecialchars($a->state) . '</span>';
+                      echo !empty($scope_parts) ? implode(' ', $scope_parts) : '<span class="text-muted">All</span>';
+                    ?>
+                  </td>
+                  <td><?php echo !empty($a->max_weight_per_box) ? htmlspecialchars($a->max_weight_per_box) : (!empty($a->max_box_weight_kg) ? number_format($a->max_box_weight_kg, 2) . ' kg/box' : '<span class="text-muted">-</span>'); ?></td>
                   <td style="max-width: 220px;"><?php echo !empty($a->extra_charges) ? nl2br(htmlspecialchars($a->extra_charges)) : '<span class="text-muted">-</span>'; ?></td>
                   <td><?php echo !empty($a->tat) ? htmlspecialchars($a->tat) : '<span class="text-muted">-</span>'; ?></td>
                   <td>
@@ -102,10 +111,31 @@
           </div>
           <div class="row">
             <div class="col-md-6 form-group">
-              <label>Max Weight Per Box</label>
-              <input type="text" name="max_weight_per_box" class="form-control" placeholder="e.g. 30 kg / box">
+              <label>Service Type <small class="text-muted">(Optional)</small></label>
+              <select name="service_type" class="form-control">
+                <option value="">All Services</option>
+                <?php if (!empty($service_types)): ?>
+                  <?php foreach ($service_types as $st): ?>
+                    <option value="<?php echo htmlspecialchars($st->service_name); ?>"><?php echo htmlspecialchars($st->service_name); ?></option>
+                  <?php endforeach; ?>
+                <?php endif; ?>
+              </select>
             </div>
             <div class="col-md-6 form-group">
+              <label>State <small class="text-muted">(Optional)</small></label>
+              <input type="text" name="state" class="form-control" placeholder="e.g. CT or Connecticut">
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-md-4 form-group">
+              <label>Max Weight / Box (kg)</label>
+              <input type="number" step="0.001" min="0" name="max_box_weight_kg" class="form-control" placeholder="e.g. 22">
+            </div>
+            <div class="col-md-4 form-group">
+              <label>Display Label <small class="text-muted">(Optional)</small></label>
+              <input type="text" name="max_weight_per_box" class="form-control" placeholder="e.g. 22 kg / box">
+            </div>
+            <div class="col-md-4 form-group">
               <label>TAT (Turnaround Time)</label>
               <input type="text" name="tat" class="form-control" placeholder="e.g. 3 - 5 Business Days">
             </div>
@@ -166,10 +196,31 @@
           </div>
           <div class="row">
             <div class="col-md-6 form-group">
-              <label>Max Weight Per Box</label>
-              <input type="text" name="max_weight_per_box" id="edit_adv_max_wt" class="form-control">
+              <label>Service Type <small class="text-muted">(Optional)</small></label>
+              <select name="service_type" id="edit_adv_service" class="form-control">
+                <option value="">All Services</option>
+                <?php if (!empty($service_types)): ?>
+                  <?php foreach ($service_types as $st): ?>
+                    <option value="<?php echo htmlspecialchars($st->service_name); ?>"><?php echo htmlspecialchars($st->service_name); ?></option>
+                  <?php endforeach; ?>
+                <?php endif; ?>
+              </select>
             </div>
             <div class="col-md-6 form-group">
+              <label>State <small class="text-muted">(Optional)</small></label>
+              <input type="text" name="state" id="edit_adv_state" class="form-control">
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-md-4 form-group">
+              <label>Max Weight / Box (kg)</label>
+              <input type="number" step="0.001" min="0" name="max_box_weight_kg" id="edit_adv_max_kg" class="form-control">
+            </div>
+            <div class="col-md-4 form-group">
+              <label>Display Label <small class="text-muted">(Optional)</small></label>
+              <input type="text" name="max_weight_per_box" id="edit_adv_max_wt" class="form-control">
+            </div>
+            <div class="col-md-4 form-group">
               <label>TAT (Turnaround Time)</label>
               <input type="text" name="tat" id="edit_adv_tat" class="form-control">
             </div>
@@ -212,6 +263,9 @@ $(document).ready(function() {
         $('#edit_adv_id').val(d.id);
         $('#edit_adv_country').val(d.destination_country_id).trigger('change');
         $('#edit_adv_partner').val(d.courier_partner_id);
+        $('#edit_adv_service').val(d.service_type || '');
+        $('#edit_adv_state').val(d.state || '');
+        $('#edit_adv_max_kg').val(d.max_box_weight_kg || '');
         $('#edit_adv_max_wt').val(d.max_weight_per_box || '');
         $('#edit_adv_tat').val(d.tat || '');
         $('#edit_adv_extra').val(d.extra_charges || '');
