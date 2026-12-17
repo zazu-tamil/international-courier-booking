@@ -48,8 +48,15 @@
 </div>
 <?php endif; ?>
 
+<?php
+  $show_wallet_card = !empty($has_wallet_funds);
+  $show_outstanding_card = (!empty($unpaid_outstanding) && floatval($unpaid_outstanding) > 0);
+  $visible_kpi_count = 2 + ($show_wallet_card ? 1 : 0) + ($show_outstanding_card ? 1 : 0);
+  $kpi_col_class = ($visible_kpi_count === 4) ? 'col-md-3' : (($visible_kpi_count === 3) ? 'col-md-4' : 'col-md-6');
+?>
 <div class="row">
-  <div class="col-md-3 col-sm-6 col-xs-12">
+  <?php if ($show_wallet_card): ?>
+  <div class="<?php echo $kpi_col_class; ?> col-sm-6 col-xs-12">
     <div class="info-box bg-purple">
       <span class="info-box-icon"><i class="fa fa-google-wallet"></i></span>
       <div class="info-box-content">
@@ -58,18 +65,21 @@
       </div>
     </div>
   </div>
+  <?php endif; ?>
 
-  <div class="col-md-3 col-sm-6 col-xs-12">
+  <?php if ($show_outstanding_card): ?>
+  <div class="<?php echo $kpi_col_class; ?> col-sm-6 col-xs-12">
     <div class="info-box bg-red">
       <span class="info-box-icon"><i class="fa fa-balance-scale"></i></span>
       <div class="info-box-content">
         <span class="info-box-text">Outstanding Balance</span>
-        <span class="info-box-number">₹<?php echo number_format($customer->outstanding_balance, 2); ?></span>
+        <span class="info-box-number">₹<?php echo number_format($unpaid_outstanding, 2); ?></span>
       </div>
     </div>
   </div>
+  <?php endif; ?>
 
-  <div class="col-md-3 col-sm-6 col-xs-12">
+  <div class="<?php echo $kpi_col_class; ?> col-sm-6 col-xs-12">
     <div class="info-box bg-blue">
       <span class="info-box-icon"><i class="fa fa-cubes"></i></span>
       <div class="info-box-content">
@@ -79,7 +89,7 @@
     </div>
   </div>
 
-  <div class="col-md-3 col-sm-6 col-xs-12">
+  <div class="<?php echo $kpi_col_class; ?> col-sm-6 col-xs-12">
     <div class="info-box bg-orange">
       <span class="info-box-icon"><i class="fa fa-pencil-square-o"></i></span>
       <div class="info-box-content">
@@ -92,7 +102,7 @@
 
 <div class="row">
   <!-- Recent Shipment list -->
-  <div class="col-md-7">
+  <div class="<?php echo $show_wallet_card ? 'col-md-7' : 'col-md-12'; ?>">
     <div class="box box-primary">
       <div class="box-header with-border">
         <h3 class="box-title"><i class="fa fa-cube"></i> Recent Consignments</h3>
@@ -154,6 +164,7 @@
     </div>
   </div>
 
+  <?php if ($show_wallet_card): ?>
   <!-- Recent Wallet Transactions -->
   <div class="col-md-5">
     <div class="box box-purple">
@@ -199,4 +210,5 @@
       </div>
     </div>
   </div>
+  <?php endif; ?>
 </div>

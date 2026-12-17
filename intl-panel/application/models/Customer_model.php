@@ -127,6 +127,30 @@ class Customer_model extends CI_Model {
     }
 
     // --- WALLET & CREDIT SYSTEM ---
+    public function has_wallet_funds($customer_id) {
+        $customer_id = intval($customer_id);
+        $credit_count = $this->db->where('customer_id', $customer_id)
+                                 ->where('transaction_type', 'Credit')
+                                 ->count_all_results('customer_wallet_transactions');
+        if ($credit_count > 0) {
+            return TRUE;
+        }
+        $wallet = $this->db->get_where('customer_wallet', array('customer_id' => $customer_id))->row();
+        return ($wallet && floatval($wallet->balance) > 0);
+    }
+
+    public function get_unpaid_outstanding($customer_id) {
+        $customer_id = intval($customer_id);
+        $this->db->select_sum('i.final_amount', 'unpaid_total');
+        $this->db->from('invoices i');
+        $this->db->join('shipment_master s', 's.id = i.shipment_id');
+        $this->db->where('s.customer_id', $customer_id);
+        $this->db->where('s.deleted_at IS NULL');
+        $this->db->where('i.status', 'Unpaid');
+        $row = $this->db->get()->row();
+        return ($row && $row->unpaid_total !== NULL) ? floatval($row->unpaid_total) : 0.00;
+    }
+
     public function get_wallet_balance($customer_id) {
         $wallet = $this->db->get_where('customer_wallet', array('customer_id' => $customer_id))->row();
         $total_added = $wallet ? (float)$wallet->balance : 0.00;

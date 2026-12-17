@@ -28,7 +28,9 @@ class Dashboard extends CI_Controller {
             // Customer Dashboard
             $customer_id = $this->session->userdata('customer_id');
             $data['customer'] = $this->Customer_model->get_customers($customer_id);
-            $data['wallet_balance'] = $this->Customer_model->get_wallet_balance($customer_id);
+            $data['has_wallet_funds'] = $this->Customer_model->has_wallet_funds($customer_id);
+            $data['wallet_balance'] = $data['has_wallet_funds'] ? $this->Customer_model->get_wallet_balance($customer_id) : 0.00;
+            $data['unpaid_outstanding'] = $this->Customer_model->get_unpaid_outstanding($customer_id);
             
             // Counts
             $this->db->where('customer_id', $customer_id);
