@@ -1020,7 +1020,7 @@
             <div class="radio" style="margin-top: 0;">
               <label>
                 <input type="radio" name="strategy" value="update" checked>
-                <strong>Update Existing Rates:</strong> Overwrite rates for matching country, partner, service, shipment type &amp; weight.
+                <strong>Update Existing Rates:</strong> Overwrite rates for matching country, partner, service, shipment type, weight &amp; enabled partner Rate Fields (<code>shrt_code</code>, <code>zone</code>, <code>postal_code</code>, <code>state</code>, <code>city</code>).
               </label>
             </div>
             <div class="radio" style="margin-bottom: 0;">

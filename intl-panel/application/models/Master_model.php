@@ -655,6 +655,7 @@ class Master_model extends CI_Model {
 
     public function bulk_import_rates_v2($records, $strategy = 'update') {
         $this->ensure_rates_v2_schema();
+        $this->ensure_partners_schema();
         // Pre-fetch Country maps
         $all_countries = $this->db->select('id, country_name, country_code')->get('countries')->result();
         $country_map = array();
@@ -663,11 +664,19 @@ class Master_model extends CI_Model {
             $country_map[strtolower(trim($c->country_code))] = $c->id;
         }
 
-        // Pre-fetch Courier Partner maps
-        $all_partners = $this->db->select('id, partner_name')->get('courier_partners')->result();
+        // Pre-fetch Courier Partner maps & enabled Rate Fields flags
+        $all_partners = $this->db->select('id, partner_name, shrt_code, zone, postal_code, state, city')->get('courier_partners')->result();
         $partner_map = array();
+        $partner_flags_map = array();
         foreach ($all_partners as $p) {
             $partner_map[strtolower(trim($p->partner_name))] = $p->id;
+            $partner_flags_map[$p->id] = array(
+                'shrt_code'   => !empty($p->shrt_code) ? 1 : 0,
+                'zone'        => !empty($p->zone) ? 1 : 0,
+                'postal_code' => !empty($p->postal_code) ? 1 : 0,
+                'state'       => !empty($p->state) ? 1 : 0,
+                'city'        => !empty($p->city) ? 1 : 0
+            );
         }
 
         $inserted = 0;
@@ -744,12 +753,31 @@ class Master_model extends CI_Model {
             ));
             $status = (strcasecmp($status_input, 'Inactive') === 0) ? 'Inactive' : 'Active';
 
-            // 6. Check existing matching rate
+            // 6. Check existing matching rate (including enabled Courier Partner Rate Fields)
             $this->db->where('destination_country_id', $country_id);
             $this->db->where('courier_partner_id', $partner_id);
             $this->db->where('service_type', $service_type);
             $this->db->where('shipment_type', $shipment_type);
             $this->db->where('weight', $weight);
+
+            $p_flags = isset($partner_flags_map[$partner_id]) ? $partner_flags_map[$partner_id] : array();
+            $rate_field_vals = array(
+                'shrt_code'   => $shrt_code,
+                'zone'        => $zone,
+                'postal_code' => $postal_code,
+                'state'       => $state,
+                'city'        => $city
+            );
+            foreach ($rate_field_vals as $rf_col => $rf_val) {
+                if (!empty($p_flags[$rf_col])) {
+                    if ($rf_val !== '') {
+                        $this->db->where("LOWER(TRIM({$rf_col})) =", strtolower($rf_val));
+                    } else {
+                        $this->db->where("({$rf_col} IS NULL OR TRIM({$rf_col}) = '')", NULL, FALSE);
+                    }
+                }
+            }
+
             $existing = $this->db->get('shipping_rates_v2')->row();
 
             if ($existing) {
