@@ -947,6 +947,67 @@ class Masters extends CI_Controller {
         redirect('rates');
     }
 
+    private function _extract_bulk_rate_params() {
+        $filters = array(
+            'destination_country_id' => $this->input->post('destination_country_id'),
+            'courier_partner_id'     => $this->input->post('courier_partner_id'),
+            'min_weight'             => $this->input->post('min_weight'),
+            'max_weight'             => $this->input->post('max_weight'),
+            'service_type'           => $this->input->post('service_type'),
+            'shipment_type'          => $this->input->post('shipment_type'),
+            'status'                 => $this->input->post('current_status')
+        );
+
+        $adjustments = array(
+            'base_mode'              => $this->input->post('base_mode') ?: 'none',
+            'base_value'             => $this->input->post('base_value'),
+            'update_peak'            => $this->input->post('update_peak') ? 1 : 0,
+            'peak_surcharge_type'    => $this->input->post('peak_surcharge_type') ?: 'fixed',
+            'peak_surcharge_value'   => $this->input->post('peak_surcharge_value'),
+            'update_fuel'            => $this->input->post('update_fuel') ? 1 : 0,
+            'fuel_surcharge_percent' => $this->input->post('fuel_surcharge_percent'),
+            'update_markup'          => $this->input->post('update_markup') ? 1 : 0,
+            'markup_type'            => $this->input->post('markup_type') ?: 'flat',
+            'markup_value'           => $this->input->post('markup_value'),
+            'new_status'             => $this->input->post('new_status')
+        );
+
+        return array($filters, $adjustments);
+    }
+
+    public function bulk_preview_rates() {
+        list($filters, $adjustments) = $this->_extract_bulk_rate_params();
+        $preview = $this->Master_model->preview_bulk_rate_update($filters, $adjustments, 15);
+        $preview['status'] = 'success';
+        $preview['csrf_hash'] = $this->security->get_csrf_hash();
+        $this->output
+            ->set_content_type('application/json')
+            ->set_output(json_encode($preview));
+    }
+
+    public function bulk_update_rates() {
+        list($filters, $adjustments) = $this->_extract_bulk_rate_params();
+
+        $has_change = ($adjustments['base_mode'] !== 'none')
+            || !empty($adjustments['update_peak'])
+            || !empty($adjustments['update_fuel'])
+            || !empty($adjustments['update_markup'])
+            || (!empty($adjustments['new_status']) && in_array($adjustments['new_status'], array('Active', 'Inactive')));
+
+        if (!$has_change) {
+            $this->session->set_flashdata('error', 'Please select at least one adjustment (Base Rate, Peak, Fuel, Mark Up, or Status) to apply.');
+            redirect('rates');
+        }
+
+        $res = $this->Master_model->apply_bulk_rate_update($filters, $adjustments);
+        if ($res['updated'] > 0) {
+            $this->session->set_flashdata('success', "Bulk Update Complete: {$res['updated']} rate slab(s) recalculated and updated.");
+        } else {
+            $this->session->set_flashdata('error', 'No rate slabs matched the selected Country / Partner / Weight range.');
+        }
+        redirect('rates');
+    }
+
     // --- TERMS & CONDITIONS ---
     public function terms() {
         $data['page_title'] = 'Terms & Conditions Versions';

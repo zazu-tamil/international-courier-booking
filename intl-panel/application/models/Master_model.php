@@ -801,6 +801,172 @@ class Master_model extends CI_Model {
         );
     }
 
+    // =========================================================================
+    // --- IN-SYSTEM BULK RATE ADJUSTMENT (PARTNER / COUNTRY / WEIGHT RANGE) ---
+    // =========================================================================
+
+    public function get_matching_rates_for_bulk($filters = array()) {
+        $this->ensure_rates_v2_schema();
+
+        $this->db->select('r.*, c.country_name as destination_country, p.partner_name as courier_partner_name');
+        $this->db->from('shipping_rates_v2 r');
+        $this->db->join('countries c', 'c.id = r.destination_country_id', 'left');
+        $this->db->join('courier_partners p', 'p.id = r.courier_partner_id', 'left');
+        $this->db->where('r.deleted_at IS NULL');
+
+        if (!empty($filters['destination_country_id'])) {
+            $this->db->where('r.destination_country_id', intval($filters['destination_country_id']));
+        }
+        if (!empty($filters['courier_partner_id'])) {
+            $this->db->where('r.courier_partner_id', intval($filters['courier_partner_id']));
+        }
+        if (isset($filters['min_weight']) && $filters['min_weight'] !== '' && is_numeric($filters['min_weight'])) {
+            $this->db->where('r.weight >=', floatval($filters['min_weight']));
+        }
+        if (isset($filters['max_weight']) && $filters['max_weight'] !== '' && is_numeric($filters['max_weight'])) {
+            $this->db->where('r.weight <=', floatval($filters['max_weight']));
+        }
+        if (!empty($filters['service_type'])) {
+            $this->db->where('r.service_type', trim($filters['service_type']));
+        }
+        if (!empty($filters['shipment_type'])) {
+            $this->db->where('r.shipment_type', trim($filters['shipment_type']));
+        }
+        if (!empty($filters['status'])) {
+            $this->db->where('r.status', trim($filters['status']));
+        }
+
+        $this->db->order_by('c.country_name', 'ASC');
+        $this->db->order_by('p.partner_name', 'ASC');
+        $this->db->order_by('r.service_type', 'ASC');
+        $this->db->order_by('r.weight', 'ASC');
+
+        $q = $this->db->get();
+        return ($q) ? $q->result() : array();
+    }
+
+    public function calculate_adjusted_row($row, $adjustments) {
+        $current_base = (isset($row->base_rate) && floatval($row->base_rate) > 0)
+            ? floatval($row->base_rate)
+            : floatval($row->rate);
+
+        $base_mode = isset($adjustments['base_mode']) ? $adjustments['base_mode'] : 'none';
+        $base_val  = (isset($adjustments['base_value']) && is_numeric($adjustments['base_value'])) ? floatval($adjustments['base_value']) : 0.0;
+
+        $new_base = $current_base;
+        switch ($base_mode) {
+            case 'inc_pct':
+                $new_base = $current_base * (1 + ($base_val / 100));
+                break;
+            case 'dec_pct':
+                $new_base = $current_base * (1 - ($base_val / 100));
+                break;
+            case 'inc_flat':
+                $new_base = $current_base + $base_val;
+                break;
+            case 'dec_flat':
+                $new_base = $current_base - $base_val;
+                break;
+            case 'set_fixed':
+                $new_base = $base_val;
+                break;
+        }
+        $new_base = max(0, round($new_base, 2));
+
+        $peak_type = !empty($adjustments['update_peak'])
+            ? ($adjustments['peak_surcharge_type'] ?? 'fixed')
+            : ($row->peak_surcharge_type ?? 'fixed');
+        $peak_val = !empty($adjustments['update_peak'])
+            ? ($adjustments['peak_surcharge_value'] ?? 0)
+            : ($row->peak_surcharge_value ?? 0);
+
+        $fuel_pct = !empty($adjustments['update_fuel'])
+            ? ($adjustments['fuel_surcharge_percent'] ?? 0)
+            : ($row->fuel_surcharge_percent ?? 0);
+
+        $markup_type = !empty($adjustments['update_markup'])
+            ? ($adjustments['markup_type'] ?? 'flat')
+            : ($row->markup_type ?? 'flat');
+        $markup_val = !empty($adjustments['update_markup'])
+            ? ($adjustments['markup_value'] ?? 0)
+            : ($row->markup_value ?? 0);
+
+        $breakdown = $this->compute_rate_breakdown(array(
+            'base_rate'              => $new_base,
+            'peak_surcharge_type'    => $peak_type,
+            'peak_surcharge_value'   => $peak_val,
+            'fuel_surcharge_percent' => $fuel_pct,
+            'markup_type'            => $markup_type,
+            'markup_value'           => $markup_val
+        ));
+
+        return $breakdown;
+    }
+
+    public function preview_bulk_rate_update($filters, $adjustments, $limit = 15) {
+        $rows = $this->get_matching_rates_for_bulk($filters);
+        $total_count = count($rows);
+        $preview = array();
+
+        foreach (array_slice($rows, 0, $limit) as $r) {
+            $old_base = (isset($r->base_rate) && floatval($r->base_rate) > 0) ? floatval($r->base_rate) : floatval($r->rate);
+            $new_b = $this->calculate_adjusted_row($r, $adjustments);
+            $preview[] = array(
+                'id'            => $r->id,
+                'country'       => $r->destination_country,
+                'partner'       => $r->courier_partner_name,
+                'service_type'  => $r->service_type,
+                'shipment_type' => $r->shipment_type,
+                'weight'        => number_format($r->weight, 3),
+                'old_base'      => number_format($old_base, 2),
+                'new_base'      => number_format($new_b['base_rate'], 2),
+                'old_total'     => number_format($r->rate, 2),
+                'new_total'     => number_format($new_b['rate'], 2)
+            );
+        }
+
+        return array(
+            'total_matched' => $total_count,
+            'samples'       => $preview
+        );
+    }
+
+    public function apply_bulk_rate_update($filters, $adjustments) {
+        $rows = $this->get_matching_rates_for_bulk($filters);
+        if (empty($rows)) {
+            return array('updated' => 0);
+        }
+
+        $new_status = (!empty($adjustments['new_status']) && in_array($adjustments['new_status'], array('Active', 'Inactive')))
+            ? $adjustments['new_status']
+            : NULL;
+
+        $this->db->trans_start();
+        $updated = 0;
+        foreach ($rows as $r) {
+            $breakdown = $this->calculate_adjusted_row($r, $adjustments);
+            $update_data = array_merge($breakdown, array(
+                'updated_at' => date('Y-m-d H:i:s')
+            ));
+            if ($new_status !== NULL) {
+                $update_data['status'] = $new_status;
+            }
+            $this->db->where('id', $r->id)->update('shipping_rates_v2', $update_data);
+            $updated++;
+        }
+        $this->db->trans_complete();
+
+        if ($this->db->trans_status() && isset($this->Audit_model)) {
+            $summary = 'Updated ' . $updated . ' rate slabs'
+                . (!empty($filters['destination_country_id']) ? ', Country ID: ' . $filters['destination_country_id'] : ', All Countries')
+                . (!empty($filters['courier_partner_id']) ? ', Partner ID: ' . $filters['courier_partner_id'] : ', All Partners')
+                . (!empty($adjustments['base_mode']) && $adjustments['base_mode'] !== 'none' ? ', Base: ' . $adjustments['base_mode'] . ' ' . ($adjustments['base_value'] ?? 0) : '');
+            $this->Audit_model->log_activity('Bulk Update Shipping Rates v2', $summary);
+        }
+
+        return array('updated' => $updated);
+    }
+
     public function calculate_shipping_charges($origin_id, $dest_id, $service_type, $chargeable_weight) {
         $this->db->select('*');
         $this->db->from('rate_master');

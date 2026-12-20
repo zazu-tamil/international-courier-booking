@@ -55,6 +55,8 @@ $route['rates/toggle-status/(:num)'] = 'masters/toggle_rate_status/$1';
 $route['rates/export'] = 'masters/export_rates';
 $route['rates/template'] = 'masters/download_rates_template';
 $route['rates/import'] = 'masters/import_rates';
+$route['rates/bulk-preview'] = 'masters/bulk_preview_rates';
+$route['rates/bulk-update'] = 'masters/bulk_update_rates';
 
 $route['terms'] = 'masters/terms';
 $route['terms/add'] = 'masters/add_terms';

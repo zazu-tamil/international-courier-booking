@@ -61,6 +61,9 @@
           <button type="button" class="btn btn-success btn-sm" data-toggle="modal" data-target="#addRateModal" style="border-radius: 3px; font-weight: 600;">
             <i class="fa fa-plus-circle"></i> Add New Rate
           </button>
+          <button type="button" class="btn btn-warning btn-sm" data-toggle="modal" data-target="#bulkUpdateRateModal" style="border-radius: 3px; font-weight: 600;">
+            <i class="fa fa-sliders"></i> Bulk Update / Adjust
+          </button>
           <button type="button" class="btn btn-primary btn-sm bg-purple" data-toggle="modal" data-target="#importRateModal" style="border-radius: 3px; font-weight: 600;">
             <i class="fa fa-upload"></i> Import Excel / CSV
           </button>
@@ -437,6 +440,184 @@
 </div>
 
 <!-- ============================================================== -->
+<!-- 2B. BULK UPDATE / SOFT ADJUSTMENT MODAL -->
+<!-- ============================================================== -->
+<div class="modal fade" id="bulkUpdateRateModal" tabindex="-1" role="dialog" aria-labelledby="bulkUpdateRateModalLabel">
+  <div class="modal-dialog modal-lg" role="document">
+    <?php echo form_open('rates/bulk-update', array('id' => 'bulkUpdateRateForm')); ?>
+      <div class="modal-content" style="border-radius: 6px; overflow: hidden;">
+        <div class="modal-header bg-yellow" style="padding: 12px 15px;">
+          <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color: #fff; opacity: 0.9;">
+            <span aria-hidden="true">&times;</span>
+          </button>
+          <h4 class="modal-title" id="bulkUpdateRateModalLabel" style="font-weight: 600;">
+            <i class="fa fa-sliders"></i> Bulk Update / Soft Rate Adjustment (Partner / Country / Weight Range)
+          </h4>
+        </div>
+        <div class="modal-body" style="padding: 18px 20px;">
+          <div class="box box-default" style="border-top-color: #3c8dbc; margin-bottom: 14px;">
+            <div class="box-header with-border" style="padding: 8px 12px;">
+              <h5 class="box-title" style="font-size: 13px; font-weight: 700;"><i class="fa fa-filter text-primary"></i> 1. Target Rate Slabs</h5>
+            </div>
+            <div class="box-body" style="padding: 12px;">
+              <div class="row">
+                <div class="col-md-4 form-group">
+                  <label style="font-size: 12px;">Destination Country</label>
+                  <select name="destination_country_id" id="bulk_country" class="form-control input-sm select2" style="width: 100%;">
+                    <option value="">All Countries</option>
+                    <?php foreach ($countries as $c): ?>
+                      <option value="<?php echo $c->id; ?>"><?php echo htmlspecialchars($c->country_name); ?> (<?php echo $c->country_code; ?>)</option>
+                    <?php endforeach; ?>
+                  </select>
+                </div>
+                <div class="col-md-4 form-group">
+                  <label style="font-size: 12px;">Courier Partner</label>
+                  <select name="courier_partner_id" id="bulk_partner" class="form-control input-sm">
+                    <option value="">All Partners</option>
+                    <?php foreach ($courier_partners as $p): ?>
+                      <option value="<?php echo $p->id; ?>"><?php echo htmlspecialchars($p->partner_name); ?></option>
+                    <?php endforeach; ?>
+                  </select>
+                </div>
+                <div class="col-md-2 form-group">
+                  <label style="font-size: 12px;">Min Weight (kg)</label>
+                  <input type="number" step="0.001" min="0" name="min_weight" id="bulk_min_weight" class="form-control input-sm" placeholder="e.g. 0.5">
+                </div>
+                <div class="col-md-2 form-group">
+                  <label style="font-size: 12px;">Max Weight (kg)</label>
+                  <input type="number" step="0.001" min="0" name="max_weight" id="bulk_max_weight" class="form-control input-sm" placeholder="e.g. 5.0">
+                </div>
+              </div>
+              <div class="row">
+                <div class="col-md-4 form-group" style="margin-bottom: 0;">
+                  <label style="font-size: 12px;">Service Type <small class="text-muted">(Optional)</small></label>
+                  <select name="service_type" id="bulk_service" class="form-control input-sm">
+                    <option value="">All Service Types</option>
+                    <?php foreach ($service_types as $st): ?>
+                      <option value="<?php echo htmlspecialchars($st->service_name); ?>"><?php echo htmlspecialchars($st->service_name); ?></option>
+                    <?php endforeach; ?>
+                  </select>
+                </div>
+                <div class="col-md-5 form-group" style="margin-bottom: 0;">
+                  <label style="font-size: 12px;">Shipment Type <small class="text-muted">(Optional)</small></label>
+                  <select name="shipment_type" id="bulk_shipment" class="form-control input-sm">
+                    <option value="">All Shipment Types</option>
+                    <option value="Documents (Paper / Files)">Documents (Paper / Files)</option>
+                    <option value="Non-Documents (Commercial Goods / Parcels)">Non-Documents (Commercial Goods / Parcels)</option>
+                    <option value="Non Documents ( Non Commercial Goods )">Non Documents ( Non Commercial Goods )</option>
+                  </select>
+                </div>
+                <div class="col-md-3 form-group" style="margin-bottom: 0;">
+                  <label style="font-size: 12px;">Current Status</label>
+                  <select name="current_status" id="bulk_current_status" class="form-control input-sm">
+                    <option value="">All</option>
+                    <option value="Active" selected>Active Only</option>
+                    <option value="Inactive">Inactive Only</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="box box-default" style="border-top-color: #f39c12; margin-bottom: 12px;">
+            <div class="box-header with-border" style="padding: 8px 12px;">
+              <h5 class="box-title" style="font-size: 13px; font-weight: 700;"><i class="fa fa-edit text-warning"></i> 2. Soft Rate Adjustments (Auto-Recalculates A → F + 18% GST)</h5>
+            </div>
+            <div class="box-body" style="padding: 12px;">
+              <div class="row">
+                <div class="col-md-6 form-group">
+                  <label style="font-size: 12px;">A. Base Rate Adjustment</label>
+                  <div class="input-group input-group-sm">
+                    <select name="base_mode" id="bulk_base_mode" class="form-control" style="width: 58%;">
+                      <option value="none">No Change</option>
+                      <option value="inc_pct">Increase by %</option>
+                      <option value="dec_pct">Decrease by %</option>
+                      <option value="inc_flat">Increase by Flat (₹)</option>
+                      <option value="dec_flat">Decrease by Flat (₹)</option>
+                      <option value="set_fixed">Set Fixed Base Rate (₹)</option>
+                    </select>
+                    <input type="number" step="0.01" min="0" name="base_value" id="bulk_base_value" class="form-control" placeholder="Value" disabled style="width: 42%;">
+                  </div>
+                </div>
+                <div class="col-md-6 form-group">
+                  <label style="font-size: 12px;">
+                    <input type="checkbox" name="update_peak" id="bulk_chk_peak" value="1"> B. Update Peak Surcharge
+                  </label>
+                  <div class="input-group input-group-sm">
+                    <select name="peak_surcharge_type" id="bulk_peak_type" class="form-control" disabled style="width: 45%;">
+                      <option value="fixed">Fixed (₹)</option>
+                      <option value="percent">% on A</option>
+                    </select>
+                    <input type="number" step="0.01" min="0" name="peak_surcharge_value" id="bulk_peak_val" class="form-control" value="0" disabled style="width: 55%;">
+                  </div>
+                </div>
+              </div>
+
+              <div class="row">
+                <div class="col-md-4 form-group" style="margin-bottom: 0;">
+                  <label style="font-size: 12px;">
+                    <input type="checkbox" name="update_fuel" id="bulk_chk_fuel" value="1"> C. Update Fuel Surcharge (% of A+B)
+                  </label>
+                  <div class="input-group input-group-sm">
+                    <input type="number" step="0.01" min="0" name="fuel_surcharge_percent" id="bulk_fuel_pct" class="form-control" value="0" disabled>
+                    <span class="input-group-addon">%</span>
+                  </div>
+                </div>
+                <div class="col-md-5 form-group" style="margin-bottom: 0;">
+                  <label style="font-size: 12px;">
+                    <input type="checkbox" name="update_markup" id="bulk_chk_markup" value="1"> D. Update Mark Up (on A+B+C)
+                  </label>
+                  <div class="input-group input-group-sm">
+                    <select name="markup_type" id="bulk_markup_type" class="form-control" disabled style="width: 45%;">
+                      <option value="flat">Flat (₹)</option>
+                      <option value="percent">% on A+B+C</option>
+                    </select>
+                    <input type="number" step="0.01" min="0" name="markup_value" id="bulk_markup_val" class="form-control" value="0" disabled style="width: 55%;">
+                  </div>
+                </div>
+                <div class="col-md-3 form-group" style="margin-bottom: 0;">
+                  <label style="font-size: 12px;">Update Status</label>
+                  <select name="new_status" id="bulk_new_status" class="form-control input-sm">
+                    <option value="">No Change</option>
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="bulkPreviewWrap" style="display: none; margin-top: 10px;">
+            <div id="bulkPreviewSummary" class="alert alert-info" style="padding: 8px 12px; margin-bottom: 8px; font-size: 12px;"></div>
+            <div class="table-responsive" style="max-height: 200px; overflow-y: auto;">
+              <table class="table table-bordered table-condensed table-striped" style="font-size: 11px; margin-bottom: 0;">
+                <thead>
+                  <tr style="background: #f4f4f4;">
+                    <th>Country</th>
+                    <th>Partner</th>
+                    <th>Service</th>
+                    <th>Weight</th>
+                    <th class="text-right">Old Base → New Base</th>
+                    <th class="text-right">Old Total → New Total</th>
+                  </tr>
+                </thead>
+                <tbody id="bulkPreviewBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer" style="background-color: #f7f9fa;">
+          <button type="button" class="btn btn-default pull-left" data-dismiss="modal">Cancel</button>
+          <button type="button" id="btnBulkPreview" class="btn btn-info"><i class="fa fa-eye"></i> Preview Matching Slabs</button>
+          <button type="submit" class="btn btn-warning" onclick="return confirm('Apply these adjustments to all matching rate slabs?');"><i class="fa fa-check"></i> Apply Bulk Update</button>
+        </div>
+      </div>
+    <?php echo form_close(); ?>
+  </div>
+</div>
+
+<!-- ============================================================== -->
 <!-- 2. EDIT SHIPPING RATE MODAL -->
 <!-- ============================================================== -->
 <div class="modal fade" id="editRateModal" tabindex="-1" role="dialog" aria-labelledby="editRateModalLabel">
@@ -606,6 +787,184 @@
         <div class="modal-footer" style="background-color: #f7f9fa;">
           <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
           <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> Update Rate Slab</button>
+        </div>
+      </div>
+    <?php echo form_close(); ?>
+  </div>
+</div>
+
+<!-- ============================================================== -->
+<!-- 2B. BULK UPDATE / SOFT ADJUSTMENT MODAL -->
+<!-- ============================================================== -->
+<div class="modal fade" id="bulkUpdateRateModal" tabindex="-1" role="dialog" aria-labelledby="bulkUpdateRateModalLabel">
+  <div class="modal-dialog modal-lg" role="document">
+    <?php echo form_open('rates/bulk-update', array('id' => 'bulkUpdateRateForm')); ?>
+      <div class="modal-content" style="border-radius: 6px; overflow: hidden;">
+        <div class="modal-header bg-yellow" style="padding: 12px 15px;">
+          <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color: #fff; opacity: 0.9;">
+            <span aria-hidden="true">&times;</span>
+          </button>
+          <h4 class="modal-title" id="bulkUpdateRateModalLabel" style="font-weight: 600;">
+            <i class="fa fa-sliders"></i> Bulk Update / Soft Rate Adjustment (Partner / Country / Weight Range)
+          </h4>
+        </div>
+        <div class="modal-body" style="padding: 18px 20px;">
+          <div class="box box-default" style="border-top-color: #3c8dbc; margin-bottom: 14px;">
+            <div class="box-header with-border" style="padding: 8px 12px;">
+              <h5 class="box-title" style="font-size: 13px; font-weight: 700;"><i class="fa fa-filter text-primary"></i> 1. Target Rate Slabs</h5>
+            </div>
+            <div class="box-body" style="padding: 12px;">
+              <div class="row">
+                <div class="col-md-4 form-group">
+                  <label style="font-size: 12px;">Destination Country</label>
+                  <select name="destination_country_id" id="bulk_country" class="form-control input-sm select2" style="width: 100%;">
+                    <option value="">All Countries</option>
+                    <?php foreach ($countries as $c): ?>
+                      <option value="<?php echo $c->id; ?>"><?php echo htmlspecialchars($c->country_name); ?> (<?php echo $c->country_code; ?>)</option>
+                    <?php endforeach; ?>
+                  </select>
+                </div>
+                <div class="col-md-4 form-group">
+                  <label style="font-size: 12px;">Courier Partner</label>
+                  <select name="courier_partner_id" id="bulk_partner" class="form-control input-sm">
+                    <option value="">All Partners</option>
+                    <?php foreach ($courier_partners as $p): ?>
+                      <option value="<?php echo $p->id; ?>"><?php echo htmlspecialchars($p->partner_name); ?></option>
+                    <?php endforeach; ?>
+                  </select>
+                </div>
+                <div class="col-md-2 form-group">
+                  <label style="font-size: 12px;">Min Weight (kg)</label>
+                  <input type="number" step="0.001" min="0" name="min_weight" id="bulk_min_weight" class="form-control input-sm" placeholder="e.g. 0.5">
+                </div>
+                <div class="col-md-2 form-group">
+                  <label style="font-size: 12px;">Max Weight (kg)</label>
+                  <input type="number" step="0.001" min="0" name="max_weight" id="bulk_max_weight" class="form-control input-sm" placeholder="e.g. 5.0">
+                </div>
+              </div>
+              <div class="row">
+                <div class="col-md-4 form-group" style="margin-bottom: 0;">
+                  <label style="font-size: 12px;">Service Type <small class="text-muted">(Optional)</small></label>
+                  <select name="service_type" id="bulk_service" class="form-control input-sm">
+                    <option value="">All Service Types</option>
+                    <?php foreach ($service_types as $st): ?>
+                      <option value="<?php echo htmlspecialchars($st->service_name); ?>"><?php echo htmlspecialchars($st->service_name); ?></option>
+                    <?php endforeach; ?>
+                  </select>
+                </div>
+                <div class="col-md-5 form-group" style="margin-bottom: 0;">
+                  <label style="font-size: 12px;">Shipment Type <small class="text-muted">(Optional)</small></label>
+                  <select name="shipment_type" id="bulk_shipment" class="form-control input-sm">
+                    <option value="">All Shipment Types</option>
+                    <option value="Documents (Paper / Files)">Documents (Paper / Files)</option>
+                    <option value="Non-Documents (Commercial Goods / Parcels)">Non-Documents (Commercial Goods / Parcels)</option>
+                    <option value="Non Documents ( Non Commercial Goods )">Non Documents ( Non Commercial Goods )</option>
+                  </select>
+                </div>
+                <div class="col-md-3 form-group" style="margin-bottom: 0;">
+                  <label style="font-size: 12px;">Current Status</label>
+                  <select name="current_status" id="bulk_current_status" class="form-control input-sm">
+                    <option value="">All</option>
+                    <option value="Active" selected>Active Only</option>
+                    <option value="Inactive">Inactive Only</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="box box-default" style="border-top-color: #f39c12; margin-bottom: 12px;">
+            <div class="box-header with-border" style="padding: 8px 12px;">
+              <h5 class="box-title" style="font-size: 13px; font-weight: 700;"><i class="fa fa-edit text-warning"></i> 2. Soft Rate Adjustments (Auto-Recalculates A → F + 18% GST)</h5>
+            </div>
+            <div class="box-body" style="padding: 12px;">
+              <div class="row">
+                <div class="col-md-6 form-group">
+                  <label style="font-size: 12px;">A. Base Rate Adjustment</label>
+                  <div class="input-group input-group-sm">
+                    <select name="base_mode" id="bulk_base_mode" class="form-control" style="width: 58%;">
+                      <option value="none">No Change</option>
+                      <option value="inc_pct">Increase by %</option>
+                      <option value="dec_pct">Decrease by %</option>
+                      <option value="inc_flat">Increase by Flat (₹)</option>
+                      <option value="dec_flat">Decrease by Flat (₹)</option>
+                      <option value="set_fixed">Set Fixed Base Rate (₹)</option>
+                    </select>
+                    <input type="number" step="0.01" min="0" name="base_value" id="bulk_base_value" class="form-control" placeholder="Value" disabled style="width: 42%;">
+                  </div>
+                </div>
+                <div class="col-md-6 form-group">
+                  <label style="font-size: 12px;">
+                    <input type="checkbox" name="update_peak" id="bulk_chk_peak" value="1"> B. Update Peak Surcharge
+                  </label>
+                  <div class="input-group input-group-sm">
+                    <select name="peak_surcharge_type" id="bulk_peak_type" class="form-control" disabled style="width: 45%;">
+                      <option value="fixed">Fixed (₹)</option>
+                      <option value="percent">% on A</option>
+                    </select>
+                    <input type="number" step="0.01" min="0" name="peak_surcharge_value" id="bulk_peak_val" class="form-control" value="0" disabled style="width: 55%;">
+                  </div>
+                </div>
+              </div>
+
+              <div class="row">
+                <div class="col-md-4 form-group" style="margin-bottom: 0;">
+                  <label style="font-size: 12px;">
+                    <input type="checkbox" name="update_fuel" id="bulk_chk_fuel" value="1"> C. Update Fuel Surcharge (% of A+B)
+                  </label>
+                  <div class="input-group input-group-sm">
+                    <input type="number" step="0.01" min="0" name="fuel_surcharge_percent" id="bulk_fuel_pct" class="form-control" value="0" disabled>
+                    <span class="input-group-addon">%</span>
+                  </div>
+                </div>
+                <div class="col-md-5 form-group" style="margin-bottom: 0;">
+                  <label style="font-size: 12px;">
+                    <input type="checkbox" name="update_markup" id="bulk_chk_markup" value="1"> D. Update Mark Up (on A+B+C)
+                  </label>
+                  <div class="input-group input-group-sm">
+                    <select name="markup_type" id="bulk_markup_type" class="form-control" disabled style="width: 45%;">
+                      <option value="flat">Flat (₹)</option>
+                      <option value="percent">% on A+B+C</option>
+                    </select>
+                    <input type="number" step="0.01" min="0" name="markup_value" id="bulk_markup_val" class="form-control" value="0" disabled style="width: 55%;">
+                  </div>
+                </div>
+                <div class="col-md-3 form-group" style="margin-bottom: 0;">
+                  <label style="font-size: 12px;">Update Status</label>
+                  <select name="new_status" id="bulk_new_status" class="form-control input-sm">
+                    <option value="">No Change</option>
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="bulkPreviewWrap" style="display: none; margin-top: 10px;">
+            <div id="bulkPreviewSummary" class="alert alert-info" style="padding: 8px 12px; margin-bottom: 8px; font-size: 12px;"></div>
+            <div class="table-responsive" style="max-height: 200px; overflow-y: auto;">
+              <table class="table table-bordered table-condensed table-striped" style="font-size: 11px; margin-bottom: 0;">
+                <thead>
+                  <tr style="background: #f4f4f4;">
+                    <th>Country</th>
+                    <th>Partner</th>
+                    <th>Service</th>
+                    <th>Weight</th>
+                    <th class="text-right">Old Base → New Base</th>
+                    <th class="text-right">Old Total → New Total</th>
+                  </tr>
+                </thead>
+                <tbody id="bulkPreviewBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer" style="background-color: #f7f9fa;">
+          <button type="button" class="btn btn-default pull-left" data-dismiss="modal">Cancel</button>
+          <button type="button" id="btnBulkPreview" class="btn btn-info"><i class="fa fa-eye"></i> Preview Matching Slabs</button>
+          <button type="submit" class="btn btn-warning" onclick="return confirm('Apply these adjustments to all matching rate slabs?');"><i class="fa fa-check"></i> Apply Bulk Update</button>
         </div>
       </div>
     <?php echo form_close(); ?>
@@ -824,6 +1183,61 @@ $(document).ready(function() {
       error: function() {
         // Fallback to normal navigation
         window.location.href = link.attr('href');
+      }
+    });
+  });
+
+  // Bulk Update Modal Controls & Live Preview
+  $('#bulk_base_mode').on('change', function() {
+    var enabled = $(this).val() !== 'none';
+    $('#bulk_base_value').prop('disabled', !enabled);
+    if (!enabled) $('#bulk_base_value').val('');
+  });
+  $('#bulk_chk_peak').on('change', function() {
+    $('#bulk_peak_type, #bulk_peak_val').prop('disabled', !this.checked);
+  });
+  $('#bulk_chk_fuel').on('change', function() {
+    $('#bulk_fuel_pct').prop('disabled', !this.checked);
+  });
+  $('#bulk_chk_markup').on('change', function() {
+    $('#bulk_markup_type, #bulk_markup_val').prop('disabled', !this.checked);
+  });
+
+  $('#btnBulkPreview').on('click', function() {
+    var btn = $(this);
+    btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Loading...');
+    $.ajax({
+      url: "<?php echo site_url('rates/bulk-preview'); ?>",
+      type: "POST",
+      data: $('#bulkUpdateRateForm').serialize(),
+      dataType: "json",
+      success: function(res) {
+        btn.prop('disabled', false).html('<i class="fa fa-eye"></i> Preview Matching Slabs');
+        if (res && res.status === 'success') {
+          $('#bulkPreviewWrap').slideDown();
+          if (res.total_matched === 0) {
+            $('#bulkPreviewSummary').removeClass('alert-info').addClass('alert-warning').html('<strong>0 rate slabs matched</strong> the selected Country / Partner / Weight range.');
+            $('#bulkPreviewBody').empty();
+          } else {
+            $('#bulkPreviewSummary').removeClass('alert-warning').addClass('alert-info').html('<strong>' + res.total_matched + ' rate slab(s) matched.</strong> Showing up to ' + res.samples.length + ' sample(s) below:');
+            var rowsHtml = '';
+            $.each(res.samples, function(i, s) {
+              rowsHtml += '<tr>' +
+                '<td>' + $('<div>').text(s.country || '-').html() + '</td>' +
+                '<td>' + $('<div>').text(s.partner || '-').html() + '</td>' +
+                '<td>' + $('<div>').text(s.service_type || '-').html() + '</td>' +
+                '<td>' + s.weight + ' kg</td>' +
+                '<td class="text-right">₹' + s.old_base + ' → <strong>₹' + s.new_base + '</strong></td>' +
+                '<td class="text-right">₹' + s.old_total + ' → <strong class="text-success">₹' + s.new_total + '</strong></td>' +
+              '</tr>';
+            });
+            $('#bulkPreviewBody').html(rowsHtml);
+          }
+        }
+      },
+      error: function() {
+        btn.prop('disabled', false).html('<i class="fa fa-eye"></i> Preview Matching Slabs');
+        alert('Failed to load preview. Please try again.');
       }
     });
   });
