@@ -1053,9 +1053,11 @@ class Masters extends CI_Controller {
 
     // --- RESTRICTED ITEMS LIST ---
     public function restricted_items() {
-        $data['page_title'] = 'Restricted Items Directory';
-        $data['countries'] = $this->Master_model->get_countries();
-        $data['view_path'] = 'masters/restricted_list';
+        $data['page_title']       = 'Restricted & Allowed Items Directory';
+        $data['countries']        = $this->Master_model->get_countries();
+        $data['courier_partners'] = $this->Master_model->get_courier_partners();
+        $data['partner_rules']    = $this->Master_model->get_partner_restricted_rules();
+        $data['view_path']        = 'masters/restricted_list';
         $this->load->view('templates/dashboard_layout', $data);
     }
 
@@ -1136,6 +1138,53 @@ class Masters extends CI_Controller {
         } else {
             $this->session->set_flashdata('error', 'Country not found.');
         }
+        redirect('restricted-items');
+    }
+
+    public function add_partner_restricted_rule() {
+        $this->form_validation->set_rules('country_id', 'Country', 'required|numeric');
+        $this->form_validation->set_rules('courier_partner_id', 'Courier Partner', 'numeric');
+
+        if ($this->form_validation->run() === FALSE) {
+            $this->session->set_flashdata('error', validation_errors('<div>', '</div>'));
+        } else {
+            $post = $this->input->post(NULL, TRUE);
+            $this->Master_model->add_partner_restricted_rule($post);
+            $this->session->set_flashdata('success', 'Country & Partner Restricted/Allowed rule added.');
+        }
+        redirect('restricted-items');
+    }
+
+    public function edit_partner_restricted_rule($id = NULL) {
+        if (!$id) {
+            $id = $this->input->post('id');
+        }
+        $this->form_validation->set_rules('country_id', 'Country', 'required|numeric');
+        $this->form_validation->set_rules('courier_partner_id', 'Courier Partner', 'numeric');
+
+        if ($this->form_validation->run() === FALSE) {
+            $this->session->set_flashdata('error', validation_errors('<div>', '</div>'));
+        } else {
+            $post = $this->input->post(NULL, TRUE);
+            $this->Master_model->update_partner_restricted_rule($id, $post);
+            $this->session->set_flashdata('success', 'Country & Partner Restricted/Allowed rule updated.');
+        }
+        redirect('restricted-items');
+    }
+
+    public function get_partner_restricted_rule_json($id) {
+        $row = $this->Master_model->get_partner_restricted_rules($id);
+        if ($row) {
+            echo json_encode(array('status' => 'success', 'data' => $row));
+        } else {
+            echo json_encode(array('status' => 'error', 'message' => 'Rule not found.'));
+        }
+        exit;
+    }
+
+    public function delete_partner_restricted_rule($id) {
+        $this->Master_model->delete_partner_restricted_rule($id);
+        $this->session->set_flashdata('success', 'Country & Partner rule deleted.');
         redirect('restricted-items');
     }
 

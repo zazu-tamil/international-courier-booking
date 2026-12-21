@@ -66,6 +66,10 @@ $route['restricted-items'] = 'masters/restricted_items';
 $route['restricted-items/add'] = 'masters/add_restricted_item';
 $route['restricted-items/edit/(:num)'] = 'masters/edit_restricted_items/$1';
 $route['restricted-items/delete/(:num)/(:any)'] = 'masters/delete_restricted_item/$1/$2';
+$route['restricted-items/partner/add'] = 'masters/add_partner_restricted_rule';
+$route['restricted-items/partner/edit/(:num)'] = 'masters/edit_partner_restricted_rule/$1';
+$route['restricted-items/partner/get/(:num)'] = 'masters/get_partner_restricted_rule_json/$1';
+$route['restricted-items/partner/delete/(:num)'] = 'masters/delete_partner_restricted_rule/$1';
 
 $route['partner-advisories'] = 'masters/partner_advisories';
 $route['partner-advisories/add'] = 'masters/add_partner_advisory';

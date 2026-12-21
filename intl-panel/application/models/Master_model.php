@@ -2640,6 +2640,7 @@ class Master_model extends CI_Model {
 
             $advisory = $this->get_advisory_for_calculator($dest_id, $partner_id_curr, $service_type_curr, $state);
             $box_allowance = $this->compute_box_allowance($weight, $advisory);
+            $ra_items = $this->get_restricted_and_allowed_for_calculator($dest_id, $partner_id_curr, isset($country->restricted_items) ? (string)$country->restricted_items : '');
 
             $quotes[] = array(
                 'partner_id'         => $partner_id_curr,
@@ -2659,6 +2660,8 @@ class Master_model extends CI_Model {
                 'postal_code'        => ($applied_slab && !empty($applied_slab->postal_code)) ? $applied_slab->postal_code : '',
                 'state'              => ($applied_slab && !empty($applied_slab->state)) ? $applied_slab->state : '',
                 'city'               => ($applied_slab && !empty($applied_slab->city)) ? $applied_slab->city : '',
+                'restricted_items'   => $ra_items['restricted_items'],
+                'allowed_items'      => $ra_items['allowed_items'],
                 'box_allowance'      => $box_allowance,
                 'advisory'           => $advisory ? array(
                     'max_weight_per_box' => $advisory->max_weight_per_box ?: '',
@@ -2683,12 +2686,14 @@ class Master_model extends CI_Model {
 
         $selected_advisory = ($partner_id > 0) ? $this->get_advisory_for_calculator($dest_id, $partner_id, $service_type, $state) : NULL;
         $selected_box_allowance = ($partner_id > 0) ? $this->compute_box_allowance($weight, $selected_advisory) : NULL;
+        $top_ra = $this->get_restricted_and_allowed_for_calculator($dest_id, $partner_id, isset($country->restricted_items) ? (string)$country->restricted_items : '');
 
         return array(
             'status'              => 'success',
             'destination_country' => $country->country_name,
             'country_code'        => $country->country_code,
-            'restricted_items'    => isset($country->restricted_items) ? (string)$country->restricted_items : '',
+            'restricted_items'    => $top_ra['restricted_items'],
+            'allowed_items'       => $top_ra['allowed_items'],
             'customs_required'    => !empty($country->customs_required) ? 1 : 0,
             'selected_box_allowance' => $selected_box_allowance,
             'selected_advisory'   => $selected_advisory ? array(
@@ -2995,5 +3000,155 @@ class Master_model extends CI_Model {
             return $new_status;
         }
         return FALSE;
+    }
+
+    // =========================================================================
+    // --- COUNTRY + PARTNER RESTRICTED & ALLOWED ITEMS ---
+    // =========================================================================
+
+    public function ensure_partner_restricted_schema() {
+        static $checked = FALSE;
+        if ($checked) return;
+        $checked = TRUE;
+
+        $table_check = $this->db->query("SHOW TABLES LIKE 'country_partner_restricted_items'");
+        if (!$table_check || $table_check->num_rows() == 0) {
+            $sql = "CREATE TABLE IF NOT EXISTS `country_partner_restricted_items` (
+              `id` INT(11) NOT NULL AUTO_INCREMENT,
+              `country_id` INT(11) NOT NULL,
+              `courier_partner_id` INT(11) NOT NULL DEFAULT 0,
+              `restricted_items` TEXT NULL DEFAULT NULL,
+              `allowed_items` TEXT NULL DEFAULT NULL,
+              `status` ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
+              `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+              `deleted_at` DATETIME NULL DEFAULT NULL,
+              PRIMARY KEY (`id`),
+              KEY `idx_cpri_country_partner` (`country_id`, `courier_partner_id`),
+              KEY `idx_cpri_status` (`status`),
+              KEY `idx_cpri_deleted` (`deleted_at`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
+            $this->db->query($sql);
+        }
+    }
+
+    public function get_partner_restricted_rules($id = NULL) {
+        $this->ensure_partner_restricted_schema();
+        $this->db->select('r.*, c.country_name, c.iso_code, p.partner_name');
+        $this->db->from('country_partner_restricted_items r');
+        $this->db->join('countries c', 'c.id = r.country_id', 'left');
+        $this->db->join('courier_partners p', 'p.id = r.courier_partner_id', 'left');
+        $this->db->where('r.deleted_at IS NULL');
+
+        if ($id) {
+            $this->db->where('r.id', intval($id));
+            $q = $this->db->get();
+            return ($q && $q->num_rows() > 0) ? $q->row() : NULL;
+        }
+
+        $this->db->order_by('c.country_name', 'ASC');
+        $this->db->order_by('p.partner_name', 'ASC');
+        $q = $this->db->get();
+        return ($q) ? $q->result() : array();
+    }
+
+    public function get_restricted_and_allowed_for_calculator($country_id, $partner_id = 0, $country_fallback_restricted = '') {
+        $this->ensure_partner_restricted_schema();
+        $country_id = intval($country_id);
+        $partner_id = intval($partner_id);
+        $restricted = trim((string)$country_fallback_restricted);
+        $allowed    = '';
+
+        if ($country_id <= 0) {
+            return array('restricted_items' => $restricted, 'allowed_items' => $allowed);
+        }
+
+        $rule = NULL;
+        if ($partner_id > 0) {
+            $q = $this->db->where('country_id', $country_id)
+                          ->where('courier_partner_id', $partner_id)
+                          ->where('status', 'Active')
+                          ->where('deleted_at IS NULL')
+                          ->limit(1)
+                          ->get('country_partner_restricted_items');
+            if ($q && $q->num_rows() > 0) {
+                $rule = $q->row();
+            }
+        }
+
+        if (!$rule) {
+            $q = $this->db->where('country_id', $country_id)
+                          ->where('courier_partner_id', 0)
+                          ->where('status', 'Active')
+                          ->where('deleted_at IS NULL')
+                          ->limit(1)
+                          ->get('country_partner_restricted_items');
+            if ($q && $q->num_rows() > 0) {
+                $rule = $q->row();
+            }
+        }
+
+        if ($rule) {
+            if (trim((string)$rule->restricted_items) !== '') {
+                $restricted = trim((string)$rule->restricted_items);
+            }
+            if (trim((string)$rule->allowed_items) !== '') {
+                $allowed = trim((string)$rule->allowed_items);
+            }
+        }
+
+        return array(
+            'restricted_items' => $restricted,
+            'allowed_items'    => $allowed
+        );
+    }
+
+    public function add_partner_restricted_rule($data) {
+        $this->ensure_partner_restricted_schema();
+        $insert_data = array(
+            'country_id'         => intval($data['country_id']),
+            'courier_partner_id' => intval($data['courier_partner_id'] ?? 0),
+            'restricted_items'   => (isset($data['restricted_items']) && trim($data['restricted_items']) !== '') ? trim($data['restricted_items']) : NULL,
+            'allowed_items'      => (isset($data['allowed_items']) && trim($data['allowed_items']) !== '') ? trim($data['allowed_items']) : NULL,
+            'status'             => (!empty($data['status']) && in_array($data['status'], array('Active', 'Inactive'))) ? $data['status'] : 'Active',
+            'created_at'         => date('Y-m-d H:i:s'),
+            'updated_at'         => date('Y-m-d H:i:s')
+        );
+        $res = $this->db->insert('country_partner_restricted_items', $insert_data);
+        if ($res && isset($this->Audit_model)) {
+            $this->Audit_model->log_activity('Add Partner Restricted/Allowed Rule', 'Country ID: ' . $insert_data['country_id'] . ', Partner ID: ' . $insert_data['courier_partner_id']);
+        }
+        return $res;
+    }
+
+    public function update_partner_restricted_rule($id, $data) {
+        $this->ensure_partner_restricted_schema();
+        $update_data = array(
+            'country_id'         => intval($data['country_id']),
+            'courier_partner_id' => intval($data['courier_partner_id'] ?? 0),
+            'restricted_items'   => (isset($data['restricted_items']) && trim($data['restricted_items']) !== '') ? trim($data['restricted_items']) : NULL,
+            'allowed_items'      => (isset($data['allowed_items']) && trim($data['allowed_items']) !== '') ? trim($data['allowed_items']) : NULL,
+            'status'             => (!empty($data['status']) && in_array($data['status'], array('Active', 'Inactive'))) ? $data['status'] : 'Active',
+            'updated_at'         => date('Y-m-d H:i:s')
+        );
+        $this->db->where('id', intval($id));
+        $res = $this->db->update('country_partner_restricted_items', $update_data);
+        if ($res && isset($this->Audit_model)) {
+            $this->Audit_model->log_activity('Update Partner Restricted/Allowed Rule', 'Rule ID: ' . $id);
+        }
+        return $res;
+    }
+
+    public function delete_partner_restricted_rule($id) {
+        $this->ensure_partner_restricted_schema();
+        $this->db->where('id', intval($id));
+        $res = $this->db->update('country_partner_restricted_items', array(
+            'deleted_at' => date('Y-m-d H:i:s'),
+            'status'     => 'Inactive'
+        ));
+        if ($res && isset($this->Audit_model)) {
+            $this->Audit_model->log_activity('Delete Partner Restricted/Allowed Rule', 'Rule ID: ' . $id);
+        }
+        return $res;
     }
 }

@@ -409,6 +409,12 @@
           </strong>
           <div id="adv_restricted_content" style="background: #fff; border: 1px solid #fecaca; border-radius: 5px; padding: 8px 10px;"></div>
         </div>
+        <div id="adv_allowed_box" style="display: none; margin-bottom: 12px;">
+          <strong style="font-size: 12px; color: #166534; text-transform: uppercase; display: block; margin-bottom: 5px;">
+            <i class="fa fa-check-circle"></i> Allowed Items
+          </strong>
+          <div id="adv_allowed_content" style="background: #fff; border: 1px solid #bbf7d0; border-radius: 5px; padding: 8px 10px;"></div>
+        </div>
         <div id="adv_partner_details" style="display: none; background: #fff; border: 1px solid #fde68a; border-radius: 5px; padding: 10px 12px; font-size: 12px; color: #334155;">
           <div id="adv_max_wt_row" style="margin-bottom: 6px; display: none;"><strong><i class="fa fa-balance-scale text-primary"></i> Max Weight Per Box:</strong> <span id="adv_max_wt_val"></span></div>
           <div id="adv_tat_row" style="margin-bottom: 6px; display: none;"><strong><i class="fa fa-clock-o text-info"></i> TAT:</strong> <span id="adv_tat_val"></span></div>
@@ -725,7 +731,7 @@
     $('#res_summary_type').text(shipLabel);
 
     window._lastCalcResult = data;
-    var hasGlobalAdvisory = !!(data.restricted_items || data.customs_required || data.selected_advisory || (data.selected_box_allowance && data.selected_box_allowance.exceeded));
+    var hasGlobalAdvisory = !!(data.restricted_items || data.allowed_items || data.customs_required || data.selected_advisory || (data.selected_box_allowance && data.selected_box_allowance.exceeded));
     $('#btnShowCountryAdvisory').toggle(hasGlobalAdvisory);
 
     // ODA Banner & Deliverability
@@ -785,14 +791,15 @@
       var quoteAdvData = {
         country: data.destination_country,
         partner: q.partner_name,
-        restricted_items: data.restricted_items || '',
+        restricted_items: q.restricted_items || data.restricted_items || '',
+        allowed_items: q.allowed_items || data.allowed_items || '',
         customs_required: data.customs_required || 0,
         advisory: q.advisory || null,
         box_allowance: q.box_allowance || null,
         transit_estimate: q.transit_estimate || ''
       };
       var isBoxExceeded = !!(q.box_allowance && q.box_allowance.exceeded);
-      var hasQuoteAdv = !!(quoteAdvData.restricted_items || quoteAdvData.customs_required || quoteAdvData.advisory || isBoxExceeded);
+      var hasQuoteAdv = !!(quoteAdvData.restricted_items || quoteAdvData.allowed_items || quoteAdvData.customs_required || quoteAdvData.advisory || isBoxExceeded);
       var advBtnHtml = hasQuoteAdv
         ? '<button type="button" class="btn btn-warning btn-xs btn-block btn-quote-advisory" data-adv="' + escapeHtml(JSON.stringify(quoteAdvData)) + '" style="margin-top: 5px; font-weight: 600; border-radius: 4px;"><i class="fa fa-exclamation-triangle"></i> ' + (isBoxExceeded ? 'Box Limit / Info' : 'Restrictions / Info') + '</button>'
         : '';
@@ -857,6 +864,7 @@
         country: data.destination_country,
         partner: $('#calc_partner option:selected').text().trim(),
         restricted_items: data.restricted_items || '',
+        allowed_items: data.allowed_items || '',
         customs_required: data.customs_required || 0,
         advisory: data.selected_advisory || (data.quotes[0] ? data.quotes[0].advisory : null),
         box_allowance: data.selected_box_allowance || (data.quotes[0] ? data.quotes[0].box_allowance : null),
@@ -873,6 +881,7 @@
       country: d.destination_country,
       partner: (pId && pId !== '0') ? $('#calc_partner option:selected').text().trim() : 'All Carriers',
       restricted_items: d.restricted_items || '',
+      allowed_items: d.allowed_items || '',
       customs_required: d.customs_required || 0,
       advisory: d.selected_advisory || null,
       box_allowance: d.selected_box_allowance || null,
@@ -915,6 +924,21 @@
       $('#adv_restricted_content').html(badges);
     } else {
       $('#adv_restricted_content').html('<span class="text-success" style="font-size: 12px;"><i class="fa fa-check-circle"></i> No specific restricted items cataloged for this country.</span>');
+    }
+
+    if (info.allowed_items && info.allowed_items.trim() !== '') {
+      var allowedArr = info.allowed_items.split(',');
+      var aBadges = '';
+      $.each(allowedArr, function(i, it) {
+        var t = it.trim();
+        if (t) {
+          aBadges += '<span class="label label-success" style="display: inline-block; margin: 2px 4px 2px 0; font-size: 11px; padding: 4px 6px;"><i class="fa fa-check"></i> ' + escapeHtml(t) + '</span>';
+        }
+      });
+      $('#adv_allowed_content').html(aBadges);
+      $('#adv_allowed_box').show();
+    } else {
+      $('#adv_allowed_box').hide();
     }
 
     var adv = info.advisory || {};
