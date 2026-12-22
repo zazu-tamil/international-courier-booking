@@ -47,12 +47,12 @@ class Shipment_model extends CI_Model {
             cust.name as customer_profile_name, cust.customer_type as customer_profile_type,
             ck.status as kyc_status');
         $this->db->from('shipment_master');
-        $this->db->join('shipment_sender s', 's.shipment_id = shipment_master.id');
-        $this->db->join('shipment_receiver r', 'r.shipment_id = shipment_master.id');
-        $this->db->join('countries co', 'co.id = shipment_master.origin_country_id');
-        $this->db->join('countries cd', 'cd.id = shipment_master.destination_country_id');
-        $this->db->join('courier_partners cp', 'cp.id = shipment_master.courier_partner_id');
-        $this->db->join('customers cust', 'cust.id = shipment_master.customer_id');
+        $this->db->join('shipment_sender s', 's.shipment_id = shipment_master.id', 'left');
+        $this->db->join('shipment_receiver r', 'r.shipment_id = shipment_master.id', 'left');
+        $this->db->join('countries co', 'co.id = shipment_master.origin_country_id', 'left');
+        $this->db->join('countries cd', 'cd.id = shipment_master.destination_country_id', 'left');
+        $this->db->join('courier_partners cp', 'cp.id = shipment_master.courier_partner_id', 'left');
+        $this->db->join('customers cust', 'cust.id = shipment_master.customer_id', 'left');
         $this->db->join('customer_kyc ck', 'ck.customer_id = shipment_master.customer_id', 'left');
         $this->db->where('shipment_master.deleted_at IS NULL');
 
@@ -90,12 +90,12 @@ class Shipment_model extends CI_Model {
             cust.name as customer_profile_name, cust.customer_type as customer_profile_type,
             ck.status as kyc_status');
         $this->db->from('shipment_master');
-        $this->db->join('shipment_sender s', 's.shipment_id = shipment_master.id');
-        $this->db->join('shipment_receiver r', 'r.shipment_id = shipment_master.id');
-        $this->db->join('countries co', 'co.id = shipment_master.origin_country_id');
-        $this->db->join('countries cd', 'cd.id = shipment_master.destination_country_id');
-        $this->db->join('courier_partners cp', 'cp.id = shipment_master.courier_partner_id');
-        $this->db->join('customers cust', 'cust.id = shipment_master.customer_id');
+        $this->db->join('shipment_sender s', 's.shipment_id = shipment_master.id', 'left');
+        $this->db->join('shipment_receiver r', 'r.shipment_id = shipment_master.id', 'left');
+        $this->db->join('countries co', 'co.id = shipment_master.origin_country_id', 'left');
+        $this->db->join('countries cd', 'cd.id = shipment_master.destination_country_id', 'left');
+        $this->db->join('courier_partners cp', 'cp.id = shipment_master.courier_partner_id', 'left');
+        $this->db->join('customers cust', 'cust.id = shipment_master.customer_id', 'left');
         $this->db->join('customer_kyc ck', 'ck.customer_id = shipment_master.customer_id', 'left');
         $this->db->where('shipment_master.deleted_at IS NULL');
         if ($this->session->userdata('role_id') == 3) {
@@ -159,6 +159,21 @@ class Shipment_model extends CI_Model {
         if ($awb_col && strtoupper($awb_col->Null) === 'NO') {
             $this->db->query("ALTER TABLE `shipment_master` MODIFY COLUMN `awb_number` VARCHAR(50) NULL DEFAULT NULL");
         }
+
+        // Allow NULL on FK columns in Draft mode
+        $nullable_master_fks = array('destination_country_id', 'courier_partner_id', 'customer_id');
+        foreach ($nullable_master_fks as $fk_col) {
+            $c = $this->db->query("SHOW COLUMNS FROM `shipment_master` LIKE '{$fk_col}'")->row();
+            if ($c && strtoupper($c->Null) === 'NO') {
+                $this->db->query("ALTER TABLE `shipment_master` MODIFY COLUMN `{$fk_col}` INT(11) NULL DEFAULT NULL");
+            }
+        }
+        foreach (array('shipment_sender', 'shipment_receiver') as $tbl) {
+            $c = $this->db->query("SHOW COLUMNS FROM `{$tbl}` LIKE 'country_id'")->row();
+            if ($c && strtoupper($c->Null) === 'NO') {
+                $this->db->query("ALTER TABLE `{$tbl}` MODIFY COLUMN `country_id` INT(11) NULL DEFAULT NULL");
+            }
+        }
     }
 
     public function book_shipment($data) {
@@ -187,11 +202,11 @@ class Shipment_model extends CI_Model {
             'booking_date' => $data['booking_date'],
             'service_type' => $data['service_type'],
             'shipment_type' => $data['shipment_type'],
-            'origin_country_id' => $data['origin_country_id'],
-            'destination_country_id' => $data['destination_country_id'],
-            'courier_partner_id' => $data['courier_partner_id'],
+            'origin_country_id' => intval($data['origin_country_id']) > 0 ? intval($data['origin_country_id']) : NULL,
+            'destination_country_id' => intval($data['destination_country_id']) > 0 ? intval($data['destination_country_id']) : NULL,
+            'courier_partner_id' => intval($data['courier_partner_id']) > 0 ? intval($data['courier_partner_id']) : NULL,
             'forwarding_number' => !empty($data['forwarding_number']) ? trim($data['forwarding_number']) : NULL,
-            'customer_id' => $data['customer_id'],
+            'customer_id' => intval($data['customer_id']) > 0 ? intval($data['customer_id']) : NULL,
             'booked_on_behalf_of' => !empty($data['booked_on_behalf_of']) ? trim($data['booked_on_behalf_of']) : NULL,
             'total_weight' => $data['total_weight'],
             'total_volumetric_weight' => $data['total_volumetric_weight'],
@@ -214,40 +229,66 @@ class Shipment_model extends CI_Model {
         $shipment_id = $this->db->insert_id();
 
         // 2. Insert into shipment_sender
-        $sender_data = $data['sender'];
-        $sender_data['shipment_id'] = $shipment_id;
+        $sender_data = array(
+            'shipment_id'      => $shipment_id,
+            'name'             => (string)($data['sender']['name'] ?? ''),
+            'company_name'     => $data['sender']['company_name'] ?? NULL,
+            'mobile'           => (string)($data['sender']['mobile'] ?? ''),
+            'alternate_mobile' => $data['sender']['alternate_mobile'] ?? NULL,
+            'whatsapp_number'  => $data['sender']['whatsapp_number'] ?? NULL,
+            'email'            => $data['sender']['email'] ?? NULL,
+            'address'          => (string)($data['sender']['address'] ?? ''),
+            'city'             => (string)($data['sender']['city'] ?? ''),
+            'state'            => (string)($data['sender']['state'] ?? ''),
+            'country_id'       => intval($data['sender']['country_id'] ?? 0) > 0 ? intval($data['sender']['country_id']) : NULL,
+            'zip_code'         => (string)($data['sender']['zip_code'] ?? '')
+        );
         $this->db->insert('shipment_sender', $sender_data);
 
         // 3. Insert into shipment_receiver
-        $receiver_data = $data['receiver'];
-        $receiver_data['shipment_id'] = $shipment_id;
+        $receiver_data = array(
+            'shipment_id'      => $shipment_id,
+            'name'             => (string)($data['receiver']['name'] ?? ''),
+            'company_name'     => $data['receiver']['company_name'] ?? NULL,
+            'mobile'           => (string)($data['receiver']['mobile'] ?? ''),
+            'alternate_mobile' => $data['receiver']['alternate_mobile'] ?? NULL,
+            'whatsapp_number'  => $data['receiver']['whatsapp_number'] ?? NULL,
+            'email'            => $data['receiver']['email'] ?? NULL,
+            'address'          => (string)($data['receiver']['address'] ?? ''),
+            'city'             => (string)($data['receiver']['city'] ?? ''),
+            'state'            => (string)($data['receiver']['state'] ?? ''),
+            'country_id'       => intval($data['receiver']['country_id'] ?? 0) > 0 ? intval($data['receiver']['country_id']) : NULL,
+            'zip_code'         => (string)($data['receiver']['zip_code'] ?? '')
+        );
         $this->db->insert('shipment_receiver', $receiver_data);
 
         // 4. Insert dynamic boxes
         foreach ($data['boxes'] as $box) {
             $box_data = array(
                 'shipment_id' => $shipment_id,
-                'box_number' => $box['box_number'],
-                'length' => $box['length'],
-                'width' => $box['width'],
-                'height' => $box['height'],
-                'actual_weight' => $box['actual_weight'],
-                'volumetric_weight' => $box['volumetric_weight']
+                'box_number' => intval($box['box_number'] ?? 1) ?: 1,
+                'length' => floatval($box['length'] ?? 0),
+                'width' => floatval($box['width'] ?? 0),
+                'height' => floatval($box['height'] ?? 0),
+                'actual_weight' => floatval($box['actual_weight'] ?? 0),
+                'volumetric_weight' => floatval($box['volumetric_weight'] ?? 0)
             );
             $this->db->insert('shipment_boxes', $box_data);
         }
 
         // 5. Insert dynamic items
         foreach ($data['items'] as $item) {
+            $desc = trim((string)($item['item_description'] ?? ''));
+            if ($desc === '') continue;
             $item_data = array(
                 'shipment_id' => $shipment_id,
-                'item_description' => $item['item_description'],
-                'hs_code' => $item['hs_code'],
-                'quantity' => $item['quantity'],
-                'unit_value' => $item['unit_value'],
-                'total_value' => $item['total_value'],
-                'country_of_origin_id' => $item['country_of_origin_id'],
-                'box_no' => $item['box_no']
+                'item_description' => $desc,
+                'hs_code' => $item['hs_code'] ?? NULL,
+                'quantity' => max(1, intval($item['quantity'] ?? 1)),
+                'unit_value' => floatval($item['unit_value'] ?? 0),
+                'total_value' => floatval($item['total_value'] ?? 0),
+                'country_of_origin_id' => intval($item['country_of_origin_id'] ?? 0) > 0 ? intval($item['country_of_origin_id']) : NULL,
+                'box_no' => intval($item['box_no'] ?? 1) ?: 1
             );
             $this->db->insert('shipment_items', $item_data);
         }
@@ -521,11 +562,11 @@ class Shipment_model extends CI_Model {
             'booking_date' => $data['booking_date'],
             'service_type' => $data['service_type'],
             'shipment_type' => $data['shipment_type'],
-            'origin_country_id' => $data['origin_country_id'],
-            'destination_country_id' => $data['destination_country_id'],
-            'courier_partner_id' => $data['courier_partner_id'],
+            'origin_country_id' => intval($data['origin_country_id']) > 0 ? intval($data['origin_country_id']) : NULL,
+            'destination_country_id' => intval($data['destination_country_id']) > 0 ? intval($data['destination_country_id']) : NULL,
+            'courier_partner_id' => intval($data['courier_partner_id']) > 0 ? intval($data['courier_partner_id']) : NULL,
             'forwarding_number' => !empty($data['forwarding_number']) ? trim($data['forwarding_number']) : NULL,
-            'customer_id' => $data['customer_id'],
+            'customer_id' => intval($data['customer_id']) > 0 ? intval($data['customer_id']) : NULL,
             'booked_on_behalf_of' => !empty($data['booked_on_behalf_of']) ? trim($data['booked_on_behalf_of']) : NULL,
             'total_weight' => $data['total_weight'],
             'total_volumetric_weight' => $data['total_volumetric_weight'],
@@ -554,12 +595,36 @@ class Shipment_model extends CI_Model {
         $this->db->update('shipment_master', $master_data);
 
         // 2. Update shipment_sender
-        $sender_data = $data['sender'];
+        $sender_data = array(
+            'name'             => (string)($data['sender']['name'] ?? ''),
+            'company_name'     => $data['sender']['company_name'] ?? NULL,
+            'mobile'           => (string)($data['sender']['mobile'] ?? ''),
+            'alternate_mobile' => $data['sender']['alternate_mobile'] ?? NULL,
+            'whatsapp_number'  => $data['sender']['whatsapp_number'] ?? NULL,
+            'email'            => $data['sender']['email'] ?? NULL,
+            'address'          => (string)($data['sender']['address'] ?? ''),
+            'city'             => (string)($data['sender']['city'] ?? ''),
+            'state'            => (string)($data['sender']['state'] ?? ''),
+            'country_id'       => intval($data['sender']['country_id'] ?? 0) > 0 ? intval($data['sender']['country_id']) : NULL,
+            'zip_code'         => (string)($data['sender']['zip_code'] ?? '')
+        );
         $this->db->where('shipment_id', $shipment_id);
         $this->db->update('shipment_sender', $sender_data);
 
         // 3. Update shipment_receiver
-        $receiver_data = $data['receiver'];
+        $receiver_data = array(
+            'name'             => (string)($data['receiver']['name'] ?? ''),
+            'company_name'     => $data['receiver']['company_name'] ?? NULL,
+            'mobile'           => (string)($data['receiver']['mobile'] ?? ''),
+            'alternate_mobile' => $data['receiver']['alternate_mobile'] ?? NULL,
+            'whatsapp_number'  => $data['receiver']['whatsapp_number'] ?? NULL,
+            'email'            => $data['receiver']['email'] ?? NULL,
+            'address'          => (string)($data['receiver']['address'] ?? ''),
+            'city'             => (string)($data['receiver']['city'] ?? ''),
+            'state'            => (string)($data['receiver']['state'] ?? ''),
+            'country_id'       => intval($data['receiver']['country_id'] ?? 0) > 0 ? intval($data['receiver']['country_id']) : NULL,
+            'zip_code'         => (string)($data['receiver']['zip_code'] ?? '')
+        );
         $this->db->where('shipment_id', $shipment_id);
         $this->db->update('shipment_receiver', $receiver_data);
 
@@ -569,12 +634,12 @@ class Shipment_model extends CI_Model {
         foreach ($data['boxes'] as $box) {
             $box_data = array(
                 'shipment_id' => $shipment_id,
-                'box_number' => $box['box_number'],
-                'length' => $box['length'],
-                'width' => $box['width'],
-                'height' => $box['height'],
-                'actual_weight' => $box['actual_weight'],
-                'volumetric_weight' => $box['volumetric_weight']
+                'box_number' => intval($box['box_number'] ?? 1) ?: 1,
+                'length' => floatval($box['length'] ?? 0),
+                'width' => floatval($box['width'] ?? 0),
+                'height' => floatval($box['height'] ?? 0),
+                'actual_weight' => floatval($box['actual_weight'] ?? 0),
+                'volumetric_weight' => floatval($box['volumetric_weight'] ?? 0)
             );
             $this->db->insert('shipment_boxes', $box_data);
         }
@@ -583,15 +648,17 @@ class Shipment_model extends CI_Model {
         $this->db->where('shipment_id', $shipment_id);
         $this->db->delete('shipment_items');
         foreach ($data['items'] as $item) {
+            $desc = trim((string)($item['item_description'] ?? ''));
+            if ($desc === '') continue;
             $item_data = array(
                 'shipment_id' => $shipment_id,
-                'item_description' => $item['item_description'],
-                'hs_code' => $item['hs_code'],
-                'quantity' => $item['quantity'],
-                'unit_value' => $item['unit_value'],
-                'total_value' => $item['total_value'],
-                'country_of_origin_id' => $item['country_of_origin_id'],
-                'box_no' => $item['box_no']
+                'item_description' => $desc,
+                'hs_code' => $item['hs_code'] ?? NULL,
+                'quantity' => max(1, intval($item['quantity'] ?? 1)),
+                'unit_value' => floatval($item['unit_value'] ?? 0),
+                'total_value' => floatval($item['total_value'] ?? 0),
+                'country_of_origin_id' => intval($item['country_of_origin_id'] ?? 0) > 0 ? intval($item['country_of_origin_id']) : NULL,
+                'box_no' => intval($item['box_no'] ?? 1) ?: 1
             );
             $this->db->insert('shipment_items', $item_data);
         }
