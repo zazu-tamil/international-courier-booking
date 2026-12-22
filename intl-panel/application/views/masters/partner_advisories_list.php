@@ -1,3 +1,12 @@
+<link rel="stylesheet" href="<?php echo base_url('asset/plugins/bootstrap-wysihtml5/bootstrap3-wysihtml5.min.css'); ?>">
+<style>
+  iframe.wysihtml5-sandbox {
+    min-height: 120px !important;
+    max-height: 500px;
+    resize: vertical !important;
+    overflow: auto !important;
+  }
+</style>
 <div class="row">
   <div class="col-xs-12">
     <div class="box box-primary">
@@ -47,7 +56,7 @@
                     ?>
                   </td>
                   <td><?php echo !empty($a->max_weight_per_box) ? htmlspecialchars($a->max_weight_per_box) : (!empty($a->max_box_weight_kg) ? number_format($a->max_box_weight_kg, 2) . ' kg/box' : '<span class="text-muted">-</span>'); ?></td>
-                  <td style="max-width: 220px;"><?php echo !empty($a->extra_charges) ? nl2br(htmlspecialchars($a->extra_charges)) : '<span class="text-muted">-</span>'; ?></td>
+                  <td style="max-width: 220px;"><?php echo !empty($a->extra_charges) ? strip_tags($a->extra_charges, '<p><br><b><strong><i><em><u><ul><ol><li><a><span>') : '<span class="text-muted">-</span>'; ?></td>
                   <td><?php echo !empty($a->tat) ? htmlspecialchars($a->tat) : '<span class="text-muted">-</span>'; ?></td>
                   <td>
                     <?php if (!empty($a->customs_required)): ?>
@@ -109,7 +118,16 @@
               <?php endforeach; ?>
             </select>
           </div>
-          <div class="row">
+          <link rel="stylesheet" href="<?php echo base_url('asset/plugins/bootstrap-wysihtml5/bootstrap3-wysihtml5.min.css'); ?>">
+<style>
+  iframe.wysihtml5-sandbox {
+    min-height: 120px !important;
+    max-height: 500px;
+    resize: vertical !important;
+    overflow: auto !important;
+  }
+</style>
+<div class="row">
             <div class="col-md-6 form-group">
               <label>Service Type <small class="text-muted">(Optional)</small></label>
               <select name="service_type" class="form-control">
@@ -126,7 +144,16 @@
               <input type="text" name="state" class="form-control" placeholder="e.g. CT or Connecticut">
             </div>
           </div>
-          <div class="row">
+          <link rel="stylesheet" href="<?php echo base_url('asset/plugins/bootstrap-wysihtml5/bootstrap3-wysihtml5.min.css'); ?>">
+<style>
+  iframe.wysihtml5-sandbox {
+    min-height: 120px !important;
+    max-height: 500px;
+    resize: vertical !important;
+    overflow: auto !important;
+  }
+</style>
+<div class="row">
             <div class="col-md-4 form-group">
               <label>Max Weight / Box (kg)</label>
               <input type="number" step="0.001" min="0" name="max_box_weight_kg" class="form-control" placeholder="e.g. 22">
@@ -142,11 +169,11 @@
           </div>
           <div class="form-group">
             <label>Extra Charges</label>
-            <textarea name="extra_charges" class="form-control" rows="2" placeholder="e.g. Lithium battery fee ₹500, Remote area surcharge"></textarea>
+            <textarea name="extra_charges" id="add_adv_extra" class="form-control wysihtml5-editor" rows="3" placeholder="e.g. Lithium battery fee ₹500, Remote area surcharge"></textarea>
           </div>
           <div class="form-group">
             <label>Additional Notes</label>
-            <textarea name="notes" class="form-control" rows="2" placeholder="Any customs or packaging notes"></textarea>
+            <textarea name="notes" id="add_adv_notes" class="form-control wysihtml5-editor" rows="3" placeholder="Any customs or packaging notes"></textarea>
           </div>
           <div class="form-group">
             <label>Status</label>
@@ -194,7 +221,16 @@
               <?php endforeach; ?>
             </select>
           </div>
-          <div class="row">
+          <link rel="stylesheet" href="<?php echo base_url('asset/plugins/bootstrap-wysihtml5/bootstrap3-wysihtml5.min.css'); ?>">
+<style>
+  iframe.wysihtml5-sandbox {
+    min-height: 120px !important;
+    max-height: 500px;
+    resize: vertical !important;
+    overflow: auto !important;
+  }
+</style>
+<div class="row">
             <div class="col-md-6 form-group">
               <label>Service Type <small class="text-muted">(Optional)</small></label>
               <select name="service_type" id="edit_adv_service" class="form-control">
@@ -211,7 +247,16 @@
               <input type="text" name="state" id="edit_adv_state" class="form-control">
             </div>
           </div>
-          <div class="row">
+          <link rel="stylesheet" href="<?php echo base_url('asset/plugins/bootstrap-wysihtml5/bootstrap3-wysihtml5.min.css'); ?>">
+<style>
+  iframe.wysihtml5-sandbox {
+    min-height: 120px !important;
+    max-height: 500px;
+    resize: vertical !important;
+    overflow: auto !important;
+  }
+</style>
+<div class="row">
             <div class="col-md-4 form-group">
               <label>Max Weight / Box (kg)</label>
               <input type="number" step="0.001" min="0" name="max_box_weight_kg" id="edit_adv_max_kg" class="form-control">
@@ -227,11 +272,11 @@
           </div>
           <div class="form-group">
             <label>Extra Charges</label>
-            <textarea name="extra_charges" id="edit_adv_extra" class="form-control" rows="2"></textarea>
+            <textarea name="extra_charges" id="edit_adv_extra" class="form-control wysihtml5-editor" rows="3"></textarea>
           </div>
           <div class="form-group">
             <label>Additional Notes</label>
-            <textarea name="notes" id="edit_adv_notes" class="form-control" rows="2"></textarea>
+            <textarea name="notes" id="edit_adv_notes" class="form-control wysihtml5-editor" rows="3"></textarea>
           </div>
           <div class="form-group">
             <label>Status</label>
@@ -255,6 +300,40 @@ $(document).ready(function() {
   if ($.fn.select2) {
     $('.select2').select2({ dropdownAutoWidth: true });
   }
+  var wysiOpts = {
+    toolbar: {
+      'font-styles': true,
+      'emphasis': true,
+      'lists': true,
+      'html': false,
+      'link': true,
+      'image': false,
+      'color': false,
+      'blockquote': false
+    }
+  };
+  function ensureWysi($el, val) {
+    var v = val || '';
+    $el.val(v);
+    var w = $el.data('wysihtml5');
+    if (!w) {
+      if ($.fn.wysihtml5) {
+        $el.wysihtml5(wysiOpts);
+      }
+    } else if (w.editor && typeof w.editor.setValue === 'function') {
+      w.editor.setValue(v, true);
+    }
+  }
+  $('#addAdvisoryModal').on('shown.bs.modal', function() {
+    ensureWysi($('#add_adv_extra'), '');
+    ensureWysi($('#add_adv_notes'), '');
+  });
+  var pendingEditExtra = '';
+  var pendingEditNotes = '';
+  $('#editAdvisoryModal').on('shown.bs.modal', function() {
+    ensureWysi($('#edit_adv_extra'), pendingEditExtra);
+    ensureWysi($('#edit_adv_notes'), pendingEditNotes);
+  });
   $('#advisoriesTable').on('click', '.btn-edit-advisory', function() {
     var id = $(this).data('id');
     $.getJSON('<?php echo site_url("partner-advisories/get/"); ?>' + id, function(res) {
@@ -268,8 +347,10 @@ $(document).ready(function() {
         $('#edit_adv_max_kg').val(d.max_box_weight_kg || '');
         $('#edit_adv_max_wt').val(d.max_weight_per_box || '');
         $('#edit_adv_tat').val(d.tat || '');
-        $('#edit_adv_extra').val(d.extra_charges || '');
-        $('#edit_adv_notes').val(d.notes || '');
+        pendingEditExtra = d.extra_charges || '';
+        pendingEditNotes = d.notes || '';
+        $('#edit_adv_extra').val(pendingEditExtra);
+        $('#edit_adv_notes').val(pendingEditNotes);
         $('#edit_adv_status').val(d.status);
         $('#editAdvisoryForm').attr('action', '<?php echo site_url("partner-advisories/edit/"); ?>' + d.id);
         $('#editAdvisoryModal').modal('show');

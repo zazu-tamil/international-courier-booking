@@ -608,6 +608,62 @@ class Master_model extends CI_Model {
         return $result;
     }
 
+    public function bulk_delete_rates_by_ids($ids) {
+        $this->ensure_rates_v2_schema();
+        if (empty($ids) || !is_array($ids)) return 0;
+        $clean_ids = array_values(array_filter(array_map('intval', $ids), function($v) { return $v > 0; }));
+        if (empty($clean_ids)) return 0;
+
+        $this->db->where_in('id', $clean_ids);
+        $this->db->where('deleted_at IS NULL');
+        $this->db->update('shipping_rates_v2', array(
+            'deleted_at' => date('Y-m-d H:i:s'),
+            'status'     => 'Inactive'
+        ));
+        $affected = $this->db->affected_rows();
+        if ($affected > 0 && isset($this->Audit_model)) {
+            $this->Audit_model->log_activity('Bulk Soft Delete Shipping Rates v2', 'Deleted ' . $affected . ' rate(s) by selection');
+        }
+        return $affected;
+    }
+
+    public function bulk_delete_rates_by_filters($filters = array()) {
+        $this->ensure_rates_v2_schema();
+        $this->db->where('deleted_at IS NULL');
+
+        if (!empty($filters['destination_country_id'])) {
+            $this->db->where('destination_country_id', intval($filters['destination_country_id']));
+        }
+        if (!empty($filters['courier_partner_id'])) {
+            $this->db->where('courier_partner_id', intval($filters['courier_partner_id']));
+        }
+        if (!empty($filters['service_type'])) {
+            $this->db->where('service_type', trim($filters['service_type']));
+        }
+        if (!empty($filters['shipment_type'])) {
+            $this->db->where('shipment_type', trim($filters['shipment_type']));
+        }
+        if (!empty($filters['status'])) {
+            $this->db->where('status', trim($filters['status']));
+        }
+        if (isset($filters['min_weight']) && $filters['min_weight'] !== '' && is_numeric($filters['min_weight'])) {
+            $this->db->where('weight >=', floatval($filters['min_weight']));
+        }
+        if (isset($filters['max_weight']) && $filters['max_weight'] !== '' && is_numeric($filters['max_weight'])) {
+            $this->db->where('weight <=', floatval($filters['max_weight']));
+        }
+
+        $this->db->update('shipping_rates_v2', array(
+            'deleted_at' => date('Y-m-d H:i:s'),
+            'status'     => 'Inactive'
+        ));
+        $affected = $this->db->affected_rows();
+        if ($affected > 0 && isset($this->Audit_model)) {
+            $this->Audit_model->log_activity('Bulk Soft Delete Shipping Rates v2', 'Deleted ' . $affected . ' rate(s) by filter');
+        }
+        return $affected;
+    }
+
     public function toggle_rate_status_v2($id) {
         $this->ensure_rates_v2_schema();
         $rate = $this->db->select('id, status')->where('id', $id)->where('deleted_at IS NULL')->get('shipping_rates_v2')->row();
@@ -1869,6 +1925,61 @@ class Master_model extends CI_Model {
             $this->Audit_model->log_activity('Delete ODA Charge (Soft)', 'ID: ' . $id);
         }
         return $result;
+    }
+
+    public function bulk_delete_oda_by_ids($ids) {
+        $this->ensure_oda_charges_schema();
+        if (empty($ids) || !is_array($ids)) return 0;
+        $clean_ids = array_values(array_filter(array_map('intval', $ids), function($v) { return $v > 0; }));
+        if (empty($clean_ids)) return 0;
+
+        $now = date('Y-m-d H:i:s');
+        $this->db->where_in('id', $clean_ids);
+        $this->db->where('deleted_at IS NULL');
+        $this->db->update('master_oda_charges', array(
+            'deleted_at' => $now,
+            'updated_at' => $now
+        ));
+        $affected = $this->db->affected_rows();
+        if ($affected > 0 && isset($this->Audit_model)) {
+            $this->Audit_model->log_activity('Bulk Delete ODA Charges (Soft)', 'Deleted ' . $affected . ' rule(s) by selection');
+        }
+        return $affected;
+    }
+
+    public function bulk_delete_oda_by_filters($filters = array()) {
+        $this->ensure_oda_charges_schema();
+        $this->db->where('deleted_at IS NULL');
+
+        if (!empty($filters['destination_country_id'])) {
+            $this->db->where('destination_country_id', intval($filters['destination_country_id']));
+        }
+        if (isset($filters['courier_partner_id']) && $filters['courier_partner_id'] !== '' && $filters['courier_partner_id'] !== NULL) {
+            $this->db->where('courier_partner_id', intval($filters['courier_partner_id']));
+        }
+        if (!empty($filters['service_type'])) {
+            $this->db->where('service_type', trim($filters['service_type']));
+        }
+        if (!empty($filters['tier_zone'])) {
+            $this->db->where('tier_zone', trim($filters['tier_zone']));
+        }
+        if (!empty($filters['transit_mode'])) {
+            $this->db->where('transit_mode', trim($filters['transit_mode']));
+        }
+        if (!empty($filters['status'])) {
+            $this->db->where('status', trim($filters['status']));
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $this->db->update('master_oda_charges', array(
+            'deleted_at' => $now,
+            'updated_at' => $now
+        ));
+        $affected = $this->db->affected_rows();
+        if ($affected > 0 && isset($this->Audit_model)) {
+            $this->Audit_model->log_activity('Bulk Delete ODA Charges (Soft)', 'Deleted ' . $affected . ' rule(s) by filter');
+        }
+        return $affected;
     }
 
     public function toggle_oda_charge_status($id) {

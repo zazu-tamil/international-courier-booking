@@ -62,6 +62,12 @@
           <button type="button" class="btn btn-success btn-sm" onclick="openAddOdaModal()" style="border-radius: 3px; font-weight: 600;">
             <i class="fa fa-plus-circle"></i> Add ODA Rule
           </button>
+          <button type="button" id="btnBulkDeleteSelectedOda" class="btn btn-danger btn-sm" style="display: none; border-radius: 3px; font-weight: 600;">
+            <i class="fa fa-trash"></i> Delete Selected (<span id="selectedOdaCount">0</span>)
+          </button>
+          <button type="button" class="btn btn-danger btn-sm" data-toggle="modal" data-target="#bulkDeleteOdaModal" style="border-radius: 3px; font-weight: 600;">
+            <i class="fa fa-trash-o"></i> Bulk Delete
+          </button>
           <button type="button" class="btn btn-primary btn-sm bg-purple" data-toggle="modal" data-target="#importOdaModal" style="border-radius: 3px; font-weight: 600;">
             <i class="fa fa-upload"></i> Import Excel / CSV
           </button>
@@ -235,6 +241,7 @@
         <table id="odaChargesTable" class="table table-bordered table-striped table-hover" style="width: 100%;">
           <thead>
             <tr class="bg-gray-light" style="font-weight: 600; font-size: 12px; color: #333;">
+              <th style="width: 32px; text-align: center;"><input type="checkbox" id="selectAllOda" title="Select all visible rows"></th>
               <th style="width: 45px; text-align: center;">S.No</th>
               <th>Destination Country</th>
               <th>Courier Partner</th>
@@ -628,6 +635,91 @@
 </div>
 
 <!-- ============================================================== -->
+<!-- BULK DELETE ODA BY FILTER MODAL -->
+<!-- ============================================================== -->
+<div class="modal fade" id="bulkDeleteOdaModal" tabindex="-1" role="dialog">
+  <div class="modal-dialog modal-md" role="document">
+    <?php echo form_open('oda-charges/bulk-delete', array('id' => 'bulkDeleteOdaForm')); ?>
+      <input type="hidden" name="delete_mode" value="filtered">
+      <div class="modal-content" style="border-radius: 6px; overflow: hidden;">
+        <div class="modal-header bg-red" style="padding: 12px 15px;">
+          <button type="button" class="close" data-dismiss="modal" style="color: #fff; opacity: 0.9;">&times;</button>
+          <h4 class="modal-title" style="font-weight: 600;">
+            <i class="fa fa-trash"></i> Bulk Delete ODA Rules by Filter
+          </h4>
+        </div>
+        <div class="modal-body" style="padding: 18px 20px;">
+          <div class="alert alert-danger" style="font-size: 12px; padding: 8px 12px; margin-bottom: 14px;">
+            <i class="fa fa-exclamation-triangle"></i> <strong>Warning:</strong> All ODA rules matching the criteria below will be soft-deleted. Leave a field blank to match all.
+          </div>
+          <div class="row">
+            <div class="col-md-6 form-group">
+              <label style="font-size: 12px;">Destination Country</label>
+              <select name="destination_country_id" class="form-control input-sm select2" style="width: 100%;">
+                <option value="">All Countries</option>
+                <?php foreach ($countries as $c): ?>
+                  <option value="<?php echo $c->id; ?>"><?php echo htmlspecialchars($c->country_name); ?> (<?php echo $c->country_code; ?>)</option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+            <div class="col-md-6 form-group">
+              <label style="font-size: 12px;">Courier Partner</label>
+              <select name="courier_partner_id" class="form-control input-sm">
+                <option value="">All Courier Partners</option>
+                <option value="0">Universal (All Partners)</option>
+                <?php foreach ($courier_partners as $p): ?>
+                  <option value="<?php echo $p->id; ?>"><?php echo htmlspecialchars($p->partner_name); ?></option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-md-6 form-group">
+              <label style="font-size: 12px;">Service Type</label>
+              <select name="service_type" class="form-control input-sm">
+                <option value="">All Service Types</option>
+                <option value="All">Universal (All Services)</option>
+                <?php if (!empty($service_types)): ?>
+                  <?php foreach ($service_types as $st): ?>
+                    <option value="<?php echo htmlspecialchars($st->service_name); ?>"><?php echo htmlspecialchars($st->service_name); ?></option>
+                  <?php endforeach; ?>
+                <?php endif; ?>
+              </select>
+            </div>
+            <div class="col-md-6 form-group">
+              <label style="font-size: 12px;">Tier / Zone</label>
+              <input type="text" name="tier_zone" class="form-control input-sm" placeholder="Optional">
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-md-6 form-group" style="margin-bottom: 0;">
+              <label style="font-size: 12px;">Transit Mode</label>
+              <select name="transit_mode" class="form-control input-sm">
+                <option value="">All Modes</option>
+                <option value="courier">Courier</option>
+                <option value="commercial">Commercial</option>
+              </select>
+            </div>
+            <div class="col-md-6 form-group" style="margin-bottom: 0;">
+              <label style="font-size: 12px;">Status</label>
+              <select name="status" class="form-control input-sm">
+                <option value="">All</option>
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer" style="background-color: #f7f9fa;">
+          <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-danger" onclick="return confirm('Are you sure you want to delete ALL matching ODA rules?');"><i class="fa fa-trash"></i> Delete Matching ODA Rules</button>
+        </div>
+      </div>
+    <?php echo form_close(); ?>
+  </div>
+</div>
+
+<!-- ============================================================== -->
 <!-- JAVASCRIPT LOGIC -->
 <!-- ============================================================== -->
 <script>
@@ -762,20 +854,21 @@
         }
       },
       "columns": [
-        { "data": 0, "orderable": false, "className": "text-center" }, // S.No
-        { "data": 1, "orderable": true },                             // Destination Country
-        { "data": 2, "orderable": true },                             // Courier Partner
-        { "data": 3, "orderable": true },                             // Service Type
-        { "data": 4, "orderable": true },                             // Tier / Zone
-        { "data": 5, "orderable": true },                             // Transit Mode
-        { "data": 6, "orderable": true, "className": "text-center" }, // Non Deliverable Location
-        { "data": 7, "orderable": true },                             // Loc Type
-        { "data": 8, "orderable": false },                            // Location details (includes geo ID)
-        { "data": 9, "orderable": true },                             // Calculation & charges
-        { "data": 10, "orderable": true, "className": "text-center" },// Status
-        { "data": 11, "orderable": false, "className": "text-center" }// Actions
+        { "data": 0, "orderable": false, "className": "text-center" }, // Checkbox
+        { "data": 1, "orderable": false, "className": "text-center" }, // S.No
+        { "data": 2, "orderable": true },                             // Destination Country
+        { "data": 3, "orderable": true },                             // Courier Partner
+        { "data": 4, "orderable": true },                             // Service Type
+        { "data": 5, "orderable": true },                             // Tier / Zone
+        { "data": 6, "orderable": true },                             // Transit Mode
+        { "data": 7, "orderable": true, "className": "text-center" }, // Non Deliverable Location
+        { "data": 8, "orderable": true },                             // Loc Type
+        { "data": 9, "orderable": false },                            // Location details (includes geo ID)
+        { "data": 10, "orderable": true },                            // Calculation & charges
+        { "data": 11, "orderable": true, "className": "text-center" },// Status
+        { "data": 12, "orderable": false, "className": "text-center" }// Actions
       ],
-      "order": [[1, "asc"]],
+      "order": [[2, "asc"]],
       "pageLength": 10,
       "lengthMenu": [[10, 25, 50, 100], [10, 25, 50, 100]],
       "language": {
@@ -1077,4 +1170,50 @@
       }
     }
   }
+
+  // Checkbox Multi-Select & Bulk Delete Selected for ODA Charges
+  function refreshSelectedOdaBtn() {
+    var count = $('.oda-row-check:checked').length;
+    $('#selectedOdaCount').text(count);
+    $('#btnBulkDeleteSelectedOda').toggle(count > 0);
+  }
+  $(document).on('change', '#selectAllOda', function() {
+    $('.oda-row-check').prop('checked', this.checked);
+    refreshSelectedOdaBtn();
+  });
+  $(document).on('change', '.oda-row-check', function() {
+    if (!this.checked) $('#selectAllOda').prop('checked', false);
+    refreshSelectedOdaBtn();
+  });
+  $('#odaChargesTable').on('draw.dt', function() {
+    $('#selectAllOda').prop('checked', false);
+    refreshSelectedOdaBtn();
+  });
+  $('#btnBulkDeleteSelectedOda').on('click', function() {
+    var ids = $('.oda-row-check:checked').map(function() { return $(this).val(); }).get();
+    if (!ids.length) return;
+    if (!confirm('Are you sure you want to delete ' + ids.length + ' selected ODA rule(s)?')) return;
+    $.ajax({
+      url: "<?php echo site_url('oda-charges/bulk-delete'); ?>",
+      type: "POST",
+      data: {
+        delete_mode: 'selected',
+        ids: ids,
+        '<?php echo $this->security->get_csrf_token_name(); ?>': '<?php echo $this->security->get_csrf_hash(); ?>'
+      },
+      dataType: "json",
+      success: function(res) {
+        if (res && res.status === 'success') {
+          if (odaTable) odaTable.ajax.reload(null, false);
+          $('#selectAllOda').prop('checked', false);
+          refreshSelectedOdaBtn();
+        } else {
+          alert((res && res.message) ? res.message : 'Failed to delete selected ODA rules.');
+        }
+      },
+      error: function() {
+        alert('Server error deleting selected ODA rules.');
+      }
+    });
+  });
 </script>

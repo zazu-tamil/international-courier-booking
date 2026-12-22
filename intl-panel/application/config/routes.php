@@ -57,6 +57,7 @@ $route['rates/template'] = 'masters/download_rates_template';
 $route['rates/import'] = 'masters/import_rates';
 $route['rates/bulk-preview'] = 'masters/bulk_preview_rates';
 $route['rates/bulk-update'] = 'masters/bulk_update_rates';
+$route['rates/bulk-delete'] = 'masters/bulk_delete_rates';
 
 $route['terms'] = 'masters/terms';
 $route['terms/add'] = 'masters/add_terms';
@@ -137,6 +138,7 @@ $route['oda-charges/add'] = 'masters/save_oda_charge';
 $route['oda-charges/save'] = 'masters/save_oda_charge';
 $route['oda-charges/get/(:num)'] = 'masters/get_oda_charge/$1';
 $route['oda-charges/delete/(:num)'] = 'masters/delete_oda_charge/$1';
+$route['oda-charges/bulk-delete'] = 'masters/bulk_delete_oda_charges';
 $route['oda-charges/toggle-status/(:num)'] = 'masters/toggle_oda_status/$1';
 $route['oda-charges/export'] = 'masters/export_oda_charges';
 $route['oda-charges/template'] = 'masters/download_oda_template';

@@ -64,6 +64,12 @@
           <button type="button" class="btn btn-warning btn-sm" data-toggle="modal" data-target="#bulkUpdateRateModal" style="border-radius: 3px; font-weight: 600;">
             <i class="fa fa-sliders"></i> Bulk Update / Adjust
           </button>
+          <button type="button" id="btnBulkDeleteSelectedRates" class="btn btn-danger btn-sm" style="display: none; border-radius: 3px; font-weight: 600;">
+            <i class="fa fa-trash"></i> Delete Selected (<span id="selectedRatesCount">0</span>)
+          </button>
+          <button type="button" class="btn btn-danger btn-sm" data-toggle="modal" data-target="#bulkDeleteRatesModal" style="border-radius: 3px; font-weight: 600;">
+            <i class="fa fa-trash-o"></i> Bulk Delete
+          </button>
           <button type="button" class="btn btn-primary btn-sm bg-purple" data-toggle="modal" data-target="#importRateModal" style="border-radius: 3px; font-weight: 600;">
             <i class="fa fa-upload"></i> Import Excel / CSV
           </button>
@@ -156,6 +162,7 @@
         <table id="ratesV2Table" class="table table-bordered table-striped table-hover" style="width: 100%;">
           <thead>
             <tr style="background-color: #f7f9fa; color: #333;">
+              <th style="width: 32px; text-align: center;"><input type="checkbox" id="selectAllRates" title="Select all visible rows"></th>
               <th style="width: 45px; text-align: center;">#</th>
               <th>Destination Country</th>
               <th>Courier Partner</th>
@@ -176,6 +183,7 @@
             <?php if (!empty($rates)): ?>
               <?php $sno = 1; foreach ($rates as $r): ?>
                 <tr>
+                  <td style="text-align: center; vertical-align: middle;"><input type="checkbox" class="rate-row-check" value="<?php echo $r->id; ?>"></td>
                   <td style="text-align: center; vertical-align: middle;"><?php echo $sno++; ?></td>
                   <td style="vertical-align: middle;">
                     <strong><i class="fa fa-globe text-primary" style="margin-right: 4px;"></i> <?php echo htmlspecialchars($r->destination_country); ?></strong>
@@ -248,7 +256,7 @@
               <?php endforeach; ?>
             <?php else: ?>
               <tr>
-                <td colspan="14" class="text-center" style="padding: 30px; color: #888;">
+                <td colspan="15" class="text-center" style="padding: 30px; color: #888;">
                   <i class="fa fa-folder-open-o fa-3x" style="color: #ccc; margin-bottom: 10px; display: block;"></i>
                   <strong>No shipping rates found matching the selected criteria.</strong><br>
                   <span style="font-size: 12px;">Click "Add New Rate" or "Import Excel / CSV" to populate the rate matrix.</span>
@@ -972,6 +980,94 @@
 </div>
 
 <!-- ============================================================== -->
+<!-- 2C. BULK DELETE RATES BY FILTER MODAL -->
+<!-- ============================================================== -->
+<div class="modal fade" id="bulkDeleteRatesModal" tabindex="-1" role="dialog" aria-labelledby="bulkDeleteRatesModalLabel">
+  <div class="modal-dialog modal-md" role="document">
+    <?php echo form_open('rates/bulk-delete', array('id' => 'bulkDeleteRatesForm')); ?>
+      <input type="hidden" name="delete_mode" value="filtered">
+      <div class="modal-content" style="border-radius: 6px; overflow: hidden;">
+        <div class="modal-header bg-red" style="padding: 12px 15px;">
+          <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color: #fff; opacity: 0.9;">
+            <span aria-hidden="true">&times;</span>
+          </button>
+          <h4 class="modal-title" id="bulkDeleteRatesModalLabel" style="font-weight: 600;">
+            <i class="fa fa-trash"></i> Bulk Delete Shipping Rates by Filter
+          </h4>
+        </div>
+        <div class="modal-body" style="padding: 18px 20px;">
+          <div class="alert alert-danger" style="font-size: 12px; padding: 8px 12px; margin-bottom: 14px;">
+            <i class="fa fa-exclamation-triangle"></i> <strong>Warning:</strong> All active/matching rate slabs matching the criteria below will be soft-deleted. Leave a field blank to match all.
+          </div>
+          <div class="row">
+            <div class="col-md-6 form-group">
+              <label style="font-size: 12px;">Destination Country</label>
+              <select name="destination_country_id" class="form-control input-sm select2" style="width: 100%;">
+                <option value="">All Countries</option>
+                <?php foreach ($countries as $c): ?>
+                  <option value="<?php echo $c->id; ?>"><?php echo htmlspecialchars($c->country_name); ?> (<?php echo $c->country_code; ?>)</option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+            <div class="col-md-6 form-group">
+              <label style="font-size: 12px;">Courier Partner</label>
+              <select name="courier_partner_id" class="form-control input-sm">
+                <option value="">All Partners</option>
+                <?php foreach ($courier_partners as $p): ?>
+                  <option value="<?php echo $p->id; ?>"><?php echo htmlspecialchars($p->partner_name); ?></option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-md-6 form-group">
+              <label style="font-size: 12px;">Service Type</label>
+              <select name="service_type" class="form-control input-sm">
+                <option value="">All Service Types</option>
+                <?php foreach ($service_types as $st): ?>
+                  <option value="<?php echo htmlspecialchars($st->service_name); ?>"><?php echo htmlspecialchars($st->service_name); ?></option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+            <div class="col-md-6 form-group">
+              <label style="font-size: 12px;">Shipment Type</label>
+              <select name="shipment_type" class="form-control input-sm">
+                <option value="">All Shipment Types</option>
+                <option value="Documents (Paper / Files)">Documents (Paper / Files)</option>
+                <option value="Non-Documents (Commercial Goods / Parcels)">Non-Documents (Commercial Goods / Parcels)</option>
+                <option value="Non Documents ( Non Commercial Goods )">Non Documents ( Non Commercial Goods )</option>
+              </select>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-md-4 form-group" style="margin-bottom: 0;">
+              <label style="font-size: 12px;">Min Weight (kg)</label>
+              <input type="number" step="0.001" min="0" name="min_weight" class="form-control input-sm" placeholder="Optional">
+            </div>
+            <div class="col-md-4 form-group" style="margin-bottom: 0;">
+              <label style="font-size: 12px;">Max Weight (kg)</label>
+              <input type="number" step="0.001" min="0" name="max_weight" class="form-control input-sm" placeholder="Optional">
+            </div>
+            <div class="col-md-4 form-group" style="margin-bottom: 0;">
+              <label style="font-size: 12px;">Status</label>
+              <select name="status" class="form-control input-sm">
+                <option value="">All</option>
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer" style="background-color: #f7f9fa;">
+          <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-danger" onclick="return confirm('Are you sure you want to delete ALL matching rate slabs?');"><i class="fa fa-trash"></i> Delete Matching Rates</button>
+        </div>
+      </div>
+    <?php echo form_close(); ?>
+  </div>
+</div>
+
+<!-- ============================================================== -->
 <!-- 3. IMPORT RATES EXCEL / CSV MODAL -->
 <!-- ============================================================== -->
 <div class="modal fade" id="importRateModal" tabindex="-1" role="dialog" aria-labelledby="importRateModalLabel">
@@ -1066,9 +1162,9 @@ $(document).ready(function() {
     "destroy": true,
     "pageLength": 25,
     "lengthMenu": [[10, 25, 50, 100, 250, -1], [10, 25, 50, 100, 250, "All"]],
-    "order": [[1, "asc"], [2, "asc"], [10, "asc"]],
+    "order": [[2, "asc"], [3, "asc"], [11, "asc"]],
     "columnDefs": [
-      { "targets": [0, 12, 13], "orderable": false }
+      { "targets": [0, 1, 13, 14], "orderable": false }
     ],
     "language": {
       "search": "_INPUT_",
@@ -1183,6 +1279,46 @@ $(document).ready(function() {
       error: function() {
         // Fallback to normal navigation
         window.location.href = link.attr('href');
+      }
+    });
+  });
+
+  // Checkbox Multi-Select & Bulk Delete Selected for Rates
+  function refreshSelectedRatesBtn() {
+    var count = $('.rate-row-check:checked').length;
+    $('#selectedRatesCount').text(count);
+    $('#btnBulkDeleteSelectedRates').toggle(count > 0);
+  }
+  $('#selectAllRates').on('change', function() {
+    $('.rate-row-check').prop('checked', this.checked);
+    refreshSelectedRatesBtn();
+  });
+  $('#ratesV2Table').on('change', '.rate-row-check', function() {
+    if (!this.checked) $('#selectAllRates').prop('checked', false);
+    refreshSelectedRatesBtn();
+  });
+  $('#btnBulkDeleteSelectedRates').on('click', function() {
+    var ids = $('.rate-row-check:checked').map(function() { return $(this).val(); }).get();
+    if (!ids.length) return;
+    if (!confirm('Are you sure you want to delete ' + ids.length + ' selected shipping rate(s)?')) return;
+    $.ajax({
+      url: "<?php echo site_url('rates/bulk-delete'); ?>",
+      type: "POST",
+      data: {
+        delete_mode: 'selected',
+        ids: ids,
+        '<?php echo $this->security->get_csrf_token_name(); ?>': '<?php echo $this->security->get_csrf_hash(); ?>'
+      },
+      dataType: "json",
+      success: function(res) {
+        if (res && res.status === 'success') {
+          window.location.reload();
+        } else {
+          alert((res && res.message) ? res.message : 'Failed to delete selected rates.');
+        }
+      },
+      error: function() {
+        alert('Server error deleting selected rates.');
       }
     });
   });

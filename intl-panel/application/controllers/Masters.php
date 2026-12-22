@@ -611,6 +611,36 @@ class Masters extends CI_Controller {
         redirect('rates');
     }
 
+    public function bulk_delete_rates() {
+        $mode = $this->input->post('delete_mode') ?: 'selected';
+        if ($mode === 'filtered') {
+            $filters = array(
+                'destination_country_id' => $this->input->post('destination_country_id'),
+                'courier_partner_id'     => $this->input->post('courier_partner_id'),
+                'service_type'           => $this->input->post('service_type'),
+                'shipment_type'          => $this->input->post('shipment_type'),
+                'status'                 => $this->input->post('status'),
+                'min_weight'             => $this->input->post('min_weight'),
+                'max_weight'             => $this->input->post('max_weight')
+            );
+            $deleted = $this->Master_model->bulk_delete_rates_by_filters($filters);
+        } else {
+            $ids = $this->input->post('ids');
+            $deleted = $this->Master_model->bulk_delete_rates_by_ids($ids);
+        }
+
+        if ($this->input->is_ajax_request()) {
+            echo json_encode(array(
+                'status'  => $deleted > 0 ? 'success' : 'error',
+                'deleted' => $deleted,
+                'message' => $deleted > 0 ? "Deleted {$deleted} shipping rate(s) successfully." : 'No matching rates were deleted.'
+            ));
+            exit;
+        }
+        $this->session->set_flashdata($deleted > 0 ? 'success' : 'error', $deleted > 0 ? "Bulk Delete Complete: {$deleted} shipping rate(s) deleted." : 'No matching rates selected or found.');
+        redirect('rates');
+    }
+
     public function get_rate_json($id) {
         $rate = $this->Master_model->get_rate_v2($id);
         if ($rate) {
@@ -2214,6 +2244,7 @@ class Masters extends CI_Controller {
             '</div>';
 
             $data[] = array(
+                '<input type="checkbox" class="oda-row-check" value="' . $r->id . '">',
                 $sno++,
                 $country_badge,
                 $partner_badge,
@@ -2361,6 +2392,35 @@ class Masters extends CI_Controller {
             exit;
         }
         $this->session->set_flashdata($res ? 'success' : 'error', $res ? 'ODA rule soft-deleted successfully.' : 'Failed to delete ODA rule.');
+        redirect('oda-charges');
+    }
+
+    public function bulk_delete_oda_charges() {
+        $mode = $this->input->post('delete_mode') ?: 'selected';
+        if ($mode === 'filtered') {
+            $filters = array(
+                'destination_country_id' => $this->input->post('destination_country_id'),
+                'courier_partner_id'     => $this->input->post('courier_partner_id'),
+                'service_type'           => $this->input->post('service_type'),
+                'tier_zone'              => $this->input->post('tier_zone'),
+                'transit_mode'           => $this->input->post('transit_mode'),
+                'status'                 => $this->input->post('status')
+            );
+            $deleted = $this->Master_model->bulk_delete_oda_by_filters($filters);
+        } else {
+            $ids = $this->input->post('ids');
+            $deleted = $this->Master_model->bulk_delete_oda_by_ids($ids);
+        }
+
+        if ($this->input->is_ajax_request()) {
+            echo json_encode(array(
+                'status'  => $deleted > 0 ? 'success' : 'error',
+                'deleted' => $deleted,
+                'message' => $deleted > 0 ? "Deleted {$deleted} ODA rule(s) successfully." : 'No matching ODA rules were deleted.'
+            ));
+            exit;
+        }
+        $this->session->set_flashdata($deleted > 0 ? 'success' : 'error', $deleted > 0 ? "Bulk Delete Complete: {$deleted} ODA rule(s) deleted." : 'No matching ODA rules selected or found.');
         redirect('oda-charges');
     }
 
@@ -2902,6 +2962,14 @@ class Masters extends CI_Controller {
         $this->load->view('templates/dashboard_layout', $data);
     }
 
+    private function _sanitize_advisory_html($html) {
+        if ($html === NULL) return NULL;
+        $clean = strip_tags((string)$html, '<p><br><b><strong><i><em><u><ul><ol><li><a><span>');
+        $clean = preg_replace('/\s+on\w+\s*=\s*(["\']).*?\1/i', '', $clean);
+        $clean = preg_replace('/javascript\s*:/i', '', $clean);
+        return trim($clean);
+    }
+
     public function add_partner_advisory() {
         $this->form_validation->set_rules('destination_country_id', 'Destination Country', 'required|numeric');
         $this->form_validation->set_rules('courier_partner_id', 'Courier Partner', 'numeric');
@@ -2910,6 +2978,8 @@ class Masters extends CI_Controller {
             $this->session->set_flashdata('error', validation_errors('<div>', '</div>'));
         } else {
             $post = $this->input->post(NULL, TRUE);
+            $post['extra_charges'] = $this->_sanitize_advisory_html($this->input->post('extra_charges', FALSE));
+            $post['notes']         = $this->_sanitize_advisory_html($this->input->post('notes', FALSE));
             $this->Master_model->add_partner_advisory($post);
             $this->session->set_flashdata('success', 'Country & Partner advisory added successfully.');
         }
@@ -2927,6 +2997,8 @@ class Masters extends CI_Controller {
             $this->session->set_flashdata('error', validation_errors('<div>', '</div>'));
         } else {
             $post = $this->input->post(NULL, TRUE);
+            $post['extra_charges'] = $this->_sanitize_advisory_html($this->input->post('extra_charges', FALSE));
+            $post['notes']         = $this->_sanitize_advisory_html($this->input->post('notes', FALSE));
             $this->Master_model->update_partner_advisory($id, $post);
             $this->session->set_flashdata('success', 'Country & Partner advisory updated successfully.');
         }

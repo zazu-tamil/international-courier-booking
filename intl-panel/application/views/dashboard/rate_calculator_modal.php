@@ -49,7 +49,7 @@
     background-color: #eff6ff !important;
   }
 </style>
-<div class="modal fade" id="rateCalculatorModal" tabindex="-1" role="dialog" aria-labelledby="rateCalcModalTitle">
+<div class="modal fade" id="rateCalculatorModal" tabindex="-1" role="dialog" aria-labelledby="rateCalcModalTitle" data-keyboard="false">
   <div class="modal-dialog modal-lg" role="document" style="width: 95%; max-width: 1080px;">
     <div class="modal-content" style="border-radius: 10px; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,0.25); border: none;">
       
@@ -113,7 +113,7 @@
                     <select id="calc_shipment_type" class="form-control input-sm" required>
                       <option value="Documents (Paper / Files)">Documents (Paper / Files)</option>
                       <option value="Non-Documents (Commercial Goods / Parcels)">Non-Documents (Commercial Goods / Parcels)</option>
-                      <option value="Non Documents ( Non Commercial Goods )">Non Documents ( Non Commercial Goods )</option>
+                      <option value="Non Documents ( Non Commercial Goods )" selected>Non Documents ( Non Commercial Goods )</option>
                     </select>
                   </div>
 
@@ -210,7 +210,7 @@
                       <label style="font-weight: 600; font-size: 11px; color: #475569; text-transform: uppercase;">Transit Mode</label>
                       <select id="calc_transit_mode" class="form-control input-sm">
                         <option value="All">All Modes</option>
-                        <option value="courier">Courier</option>
+                        <option value="courier" selected>Courier</option>
                         <option value="commercial">Commercial</option>
                       </select>
                     </div>
@@ -415,11 +415,27 @@
           </strong>
           <div id="adv_allowed_content" style="background: #fff; border: 1px solid #bbf7d0; border-radius: 5px; padding: 8px 10px;"></div>
         </div>
-        <div id="adv_partner_details" style="display: none; background: #fff; border: 1px solid #fde68a; border-radius: 5px; padding: 10px 12px; font-size: 12px; color: #334155;">
+        <div id="adv_partner_details" style="display: none; background: #fff; border: 1px solid #fde68a; border-radius: 5px; padding: 12px 14px; font-size: 12px; color: #334155;">
+          <style>
+            #adv_partner_details .adv-rich-content { margin-top: 4px; padding-left: 4px; line-height: 1.5; }
+            #adv_partner_details .adv-rich-content ul,
+            #adv_partner_details .adv-rich-content ol { padding-left: 20px; margin: 4px 0; }
+            #adv_partner_details .adv-rich-content ul { list-style-type: disc; }
+            #adv_partner_details .adv-rich-content ol { list-style-type: decimal; }
+            #adv_partner_details .adv-rich-content li { margin-bottom: 3px; }
+            #adv_partner_details .adv-rich-content p { margin: 0 0 4px 0; }
+            #adv_partner_details .adv-rich-content p:last-child { margin-bottom: 0; }
+          </style>
           <div id="adv_max_wt_row" style="margin-bottom: 6px; display: none;"><strong><i class="fa fa-balance-scale text-primary"></i> Max Weight Per Box:</strong> <span id="adv_max_wt_val"></span></div>
-          <div id="adv_tat_row" style="margin-bottom: 6px; display: none;"><strong><i class="fa fa-clock-o text-info"></i> TAT:</strong> <span id="adv_tat_val"></span></div>
-          <div id="adv_extra_row" style="margin-bottom: 6px; display: none;"><strong><i class="fa fa-plus-circle text-warning"></i> Extra Charges:</strong> <span id="adv_extra_val"></span></div>
-          <div id="adv_notes_row" style="margin-bottom: 0; display: none;"><strong><i class="fa fa-sticky-note-o text-muted"></i> Notes:</strong> <span id="adv_notes_val"></span></div>
+          <div id="adv_tat_row" style="margin-bottom: 8px; display: none;"><strong><i class="fa fa-clock-o text-info"></i> TAT:</strong> <span id="adv_tat_val"></span></div>
+          <div id="adv_extra_row" style="margin-bottom: 8px; display: none; border-top: 1px solid #f1f5f9; padding-top: 8px;">
+            <strong style="display: block;"><i class="fa fa-plus-circle text-warning"></i> Extra Charges:</strong>
+            <div id="adv_extra_val" class="adv-rich-content"></div>
+          </div>
+          <div id="adv_notes_row" style="margin-bottom: 0; display: none; border-top: 1px solid #f1f5f9; padding-top: 8px;">
+            <strong style="display: block;"><i class="fa fa-sticky-note-o text-muted"></i> Notes:</strong>
+            <div id="adv_notes_val" class="adv-rich-content"></div>
+          </div>
         </div>
       </div>
       <div class="modal-footer" style="background: #fff; padding: 10px 18px;">
@@ -445,7 +461,7 @@
     if ($modal.parent().not('body').length) {
       $modal.appendTo('body');
     }
-    $modal.modal('show');
+    $modal.modal({ keyboard: false, show: true });
     return false;
   };
 
@@ -799,10 +815,6 @@
         transit_estimate: q.transit_estimate || ''
       };
       var isBoxExceeded = !!(q.box_allowance && q.box_allowance.exceeded);
-      var hasQuoteAdv = !!(quoteAdvData.restricted_items || quoteAdvData.allowed_items || quoteAdvData.customs_required || quoteAdvData.advisory || isBoxExceeded);
-      var advBtnHtml = hasQuoteAdv
-        ? '<button type="button" class="btn btn-warning btn-xs btn-block btn-quote-advisory" data-adv="' + escapeHtml(JSON.stringify(quoteAdvData)) + '" style="margin-top: 5px; font-weight: 600; border-radius: 4px;"><i class="fa fa-exclamation-triangle"></i> ' + (isBoxExceeded ? 'Box Limit / Info' : 'Restrictions / Info') + '</button>'
-        : '';
       var boxBadgeHtml = isBoxExceeded
         ? '<div style="margin-top: 4px;"><span class="label label-danger" style="font-size: 10px;"><i class="fa fa-cubes"></i> ' + q.box_allowance.total_boxes + ' Boxes Needed (Max ' + q.box_allowance.limit_kg + ' kg/box: ' + escapeHtml(q.box_allowance.split_summary) + ')</span></div>'
         : '';
@@ -845,7 +857,6 @@
                 '<a href="' + bookUrl + '" class="btn btn-success btn-sm btn-block btn-book-quote" data-exceeded="' + (isBoxExceeded ? '1' : '0') + '" data-adv="' + escapeHtml(JSON.stringify(quoteAdvData)) + '" style="font-weight: 600; border-radius: 4px; padding: 5px 10px;">' +
                   '<i class="fa fa-arrow-right"></i> Book Now' +
                 '</a>' +
-                advBtnHtml +
               '</div>' +
 
             '</div>' +
@@ -952,9 +963,9 @@
     $('#adv_tat_row').toggle(!!tat);
     $('#adv_tat_val').text(tat);
     $('#adv_extra_row').toggle(!!extra);
-    $('#adv_extra_val').text(extra);
+    $('#adv_extra_val').html(extra);
     $('#adv_notes_row').toggle(!!notes);
-    $('#adv_notes_val').text(notes);
+    $('#adv_notes_val').html(notes);
 
     if (maxWt || tat || extra || notes) {
       $('#adv_partner_details').show();
