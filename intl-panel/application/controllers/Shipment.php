@@ -143,36 +143,43 @@ class Shipment extends CI_Controller {
             redirect('dashboard');
         }
 
-        // Validate Sender
-        $this->form_validation->set_rules('sender_name', 'Sender Name', 'required');
-        $this->form_validation->set_rules('sender_mobile', 'Sender Mobile', 'required');
-        $this->form_validation->set_rules('sender_address', 'Sender Address', 'required');
-        $this->form_validation->set_rules('sender_city', 'Sender City', 'required');
-        $this->form_validation->set_rules('sender_state', 'Sender State', 'required');
-        $this->form_validation->set_rules('sender_country_id', 'Sender Country', 'required');
-        $this->form_validation->set_rules('sender_zip', 'Sender ZIP Code', 'required');
+        $is_draft = ($this->input->post('save_mode') === 'draft');
 
-        // Validate Receiver
-        $this->form_validation->set_rules('receiver_name', 'Receiver Name', 'required');
-        $this->form_validation->set_rules('receiver_mobile', 'Receiver Mobile', 'required');
-        $this->form_validation->set_rules('receiver_address', 'Receiver Address', 'required');
-        $this->form_validation->set_rules('receiver_city', 'Receiver City', 'required');
-        $this->form_validation->set_rules('receiver_state', 'Receiver State', 'required');
-        $this->form_validation->set_rules('receiver_country_id', 'Receiver Country', 'required');
-        $this->form_validation->set_rules('receiver_zip', 'Receiver ZIP Code', 'required');
-
-        // Validate Consignment
-        $this->form_validation->set_rules('booking_date', 'Booking Date', 'required');
-        $this->form_validation->set_rules('service_type', 'Service Type', 'required');
-        $this->form_validation->set_rules('shipment_type', 'Shipment Type', 'required');
-        $this->form_validation->set_rules('origin_country_id', 'Origin Country', 'required');
-        $this->form_validation->set_rules('destination_country_id', 'Destination Country', 'required');
-        $this->form_validation->set_rules('courier_partner_id', 'Courier Partner', 'required');
-
-        if ($this->input->post('create_customer_account') == '1') {
-            $this->form_validation->set_rules('sender_email', 'Sender Email Address', 'required|valid_email|is_unique[users.email]');
+        if ($is_draft) {
+            // Draft mode: allow saving partial details awaiting corrections (no AWB generated)
+            $this->form_validation->set_rules('booking_date', 'Booking Date', 'required');
         } else {
-            $this->form_validation->set_rules('customer_id', 'Customer Account', 'required');
+            // Validate Sender
+            $this->form_validation->set_rules('sender_name', 'Sender Name', 'required');
+            $this->form_validation->set_rules('sender_mobile', 'Sender Mobile', 'required');
+            $this->form_validation->set_rules('sender_address', 'Sender Address', 'required');
+            $this->form_validation->set_rules('sender_city', 'Sender City', 'required');
+            $this->form_validation->set_rules('sender_state', 'Sender State', 'required');
+            $this->form_validation->set_rules('sender_country_id', 'Sender Country', 'required');
+            $this->form_validation->set_rules('sender_zip', 'Sender ZIP Code', 'required');
+
+            // Validate Receiver
+            $this->form_validation->set_rules('receiver_name', 'Receiver Name', 'required');
+            $this->form_validation->set_rules('receiver_mobile', 'Receiver Mobile', 'required');
+            $this->form_validation->set_rules('receiver_address', 'Receiver Address', 'required');
+            $this->form_validation->set_rules('receiver_city', 'Receiver City', 'required');
+            $this->form_validation->set_rules('receiver_state', 'Receiver State', 'required');
+            $this->form_validation->set_rules('receiver_country_id', 'Receiver Country', 'required');
+            $this->form_validation->set_rules('receiver_zip', 'Receiver ZIP Code', 'required');
+
+            // Validate Consignment
+            $this->form_validation->set_rules('booking_date', 'Booking Date', 'required');
+            $this->form_validation->set_rules('service_type', 'Service Type', 'required');
+            $this->form_validation->set_rules('shipment_type', 'Shipment Type', 'required');
+            $this->form_validation->set_rules('origin_country_id', 'Origin Country', 'required');
+            $this->form_validation->set_rules('destination_country_id', 'Destination Country', 'required');
+            $this->form_validation->set_rules('courier_partner_id', 'Courier Partner', 'required');
+
+            if ($this->input->post('create_customer_account') == '1') {
+                $this->form_validation->set_rules('sender_email', 'Sender Email Address', 'required|valid_email|is_unique[users.email]');
+            } else {
+                $this->form_validation->set_rules('customer_id', 'Customer Account', 'required');
+            }
         }
 
         if ($this->form_validation->run() === FALSE) {
@@ -196,7 +203,7 @@ class Shipment extends CI_Controller {
             $customer_id = isset($post['customer_id']) ? $post['customer_id'] : NULL;
             $created_msg = '';
 
-            if (isset($post['create_customer_account']) && $post['create_customer_account'] == '1') {
+            if (!$is_draft && isset($post['create_customer_account']) && $post['create_customer_account'] == '1') {
                 // Generate a random password
                 $password = 'cust_' . rand(100000, 999999);
                 
@@ -239,20 +246,23 @@ class Shipment extends CI_Controller {
 
             // Structure data for model
             $shipment_data = array(
-                'awb_number' => isset($post['awb_type']) && $post['awb_type'] == 'manual' ? trim($post['awb_number']) : '',
-                'booking_date' => $post['booking_date'],
+                'is_draft' => $is_draft,
+                'awb_number' => (!$is_draft && isset($post['awb_type']) && $post['awb_type'] == 'manual') ? trim($post['awb_number']) : '',
+                'booking_date' => !empty($post['booking_date']) ? $post['booking_date'] : date('Y-m-d'),
                 'expected_delivery_date' => !empty($post['expected_delivery_date']) ? $post['expected_delivery_date'] : NULL,
-                'service_type' => $post['service_type'],
-                'shipment_type' => $post['shipment_type'],
-                'origin_country_id' => $post['origin_country_id'],
-                'destination_country_id' => $post['destination_country_id'],
-                'courier_partner_id' => $post['courier_partner_id'],
-                'customer_id' => $customer_id,
-                'total_weight' => $post['total_weight_val'],
-                'total_volumetric_weight' => $post['total_volumetric_val'],
-                'chargeable_weight' => $post['chargeable_weight_val'],
-                'total_declared_value' => $post['total_declared_val'],
-                'estimated_charges' => $post['estimated_charges_val'],
+                'service_type' => !empty($post['service_type']) ? $post['service_type'] : 'Express',
+                'shipment_type' => !empty($post['shipment_type']) ? $post['shipment_type'] : 'Non-Documents',
+                'origin_country_id' => intval($post['origin_country_id'] ?? 1),
+                'destination_country_id' => intval($post['destination_country_id'] ?? 0),
+                'courier_partner_id' => intval($post['courier_partner_id'] ?? 0),
+                'forwarding_number' => isset($post['forwarding_number']) ? trim($post['forwarding_number']) : '',
+                'customer_id' => intval($customer_id),
+                'booked_on_behalf_of' => isset($post['booked_on_behalf_of']) ? trim($post['booked_on_behalf_of']) : '',
+                'total_weight' => floatval($post['total_weight_val'] ?? 0),
+                'total_volumetric_weight' => floatval($post['total_volumetric_val'] ?? 0),
+                'chargeable_weight' => floatval($post['chargeable_weight_val'] ?? 0),
+                'total_declared_value' => floatval($post['total_declared_val'] ?? 0),
+                'estimated_charges' => floatval($post['estimated_charges_val'] ?? 0),
                 'sender' => array(
                     'name' => $post['sender_name'],
                     'company_name' => $post['sender_company'],
@@ -340,11 +350,16 @@ class Shipment extends CI_Controller {
                 $this->session->set_flashdata('error', 'The manual AWB number provided already exists in the system. Please try another one.');
                 redirect('shipments/book');
             } elseif ($shipment_id) {
-                $this->load->model('Notification_model');
-                $this->Notification_model->send_shipment_created_notifications($shipment_id, (isset($password) ? $password : NULL));
+                if ($is_draft) {
+                    $this->session->set_flashdata('success', 'Shipment saved as Draft (no AWB generated). You can edit and finalize it anytime.');
+                    redirect('shipments/edit/' . $shipment_id);
+                } else {
+                    $this->load->model('Notification_model');
+                    $this->Notification_model->send_shipment_created_notifications($shipment_id, (isset($password) ? $password : NULL));
 
-                $this->session->set_flashdata('success', 'Shipment Booking created successfully!' . $created_msg . ' Customer has been notified for digital verification.');
-                redirect('shipments/view/' . $shipment_id);
+                    $this->session->set_flashdata('success', 'Shipment Booking created successfully!' . $created_msg . ' Customer has been notified for digital verification.');
+                    redirect('shipments/view/' . $shipment_id);
+                }
             } else {
                 $this->session->set_flashdata('error', 'Failed to save shipment booking. Please review your details.');
                 redirect('shipments/book');
@@ -365,32 +380,39 @@ class Shipment extends CI_Controller {
             redirect('shipments');
         }
 
-        // Validate Sender
-        $this->form_validation->set_rules('sender_name', 'Sender Name', 'required');
-        $this->form_validation->set_rules('sender_mobile', 'Sender Mobile', 'required');
-        $this->form_validation->set_rules('sender_address', 'Sender Address', 'required');
-        $this->form_validation->set_rules('sender_city', 'Sender City', 'required');
-        $this->form_validation->set_rules('sender_state', 'Sender State', 'required');
-        $this->form_validation->set_rules('sender_country_id', 'Sender Country', 'required');
-        $this->form_validation->set_rules('sender_zip', 'Sender ZIP Code', 'required');
+        $is_draft_save  = ($shipment->status === 'Draft' && $this->input->post('save_mode') === 'draft');
+        $finalize_draft = ($shipment->status === 'Draft' && $this->input->post('save_mode') !== 'draft');
 
-        // Validate Receiver
-        $this->form_validation->set_rules('receiver_name', 'Receiver Name', 'required');
-        $this->form_validation->set_rules('receiver_mobile', 'Receiver Mobile', 'required');
-        $this->form_validation->set_rules('receiver_address', 'Receiver Address', 'required');
-        $this->form_validation->set_rules('receiver_city', 'Receiver City', 'required');
-        $this->form_validation->set_rules('receiver_state', 'Receiver State', 'required');
-        $this->form_validation->set_rules('receiver_country_id', 'Receiver Country', 'required');
-        $this->form_validation->set_rules('receiver_zip', 'Receiver ZIP Code', 'required');
+        if ($is_draft_save) {
+            $this->form_validation->set_rules('booking_date', 'Booking Date', 'required');
+        } else {
+            // Validate Sender
+            $this->form_validation->set_rules('sender_name', 'Sender Name', 'required');
+            $this->form_validation->set_rules('sender_mobile', 'Sender Mobile', 'required');
+            $this->form_validation->set_rules('sender_address', 'Sender Address', 'required');
+            $this->form_validation->set_rules('sender_city', 'Sender City', 'required');
+            $this->form_validation->set_rules('sender_state', 'Sender State', 'required');
+            $this->form_validation->set_rules('sender_country_id', 'Sender Country', 'required');
+            $this->form_validation->set_rules('sender_zip', 'Sender ZIP Code', 'required');
 
-        // Validate Consignment
-        $this->form_validation->set_rules('booking_date', 'Booking Date', 'required');
-        $this->form_validation->set_rules('service_type', 'Service Type', 'required');
-        $this->form_validation->set_rules('shipment_type', 'Shipment Type', 'required');
-        $this->form_validation->set_rules('origin_country_id', 'Origin Country', 'required');
-        $this->form_validation->set_rules('destination_country_id', 'Destination Country', 'required');
-        $this->form_validation->set_rules('courier_partner_id', 'Courier Partner', 'required');
-        $this->form_validation->set_rules('customer_id', 'Customer Account', 'required');
+            // Validate Receiver
+            $this->form_validation->set_rules('receiver_name', 'Receiver Name', 'required');
+            $this->form_validation->set_rules('receiver_mobile', 'Receiver Mobile', 'required');
+            $this->form_validation->set_rules('receiver_address', 'Receiver Address', 'required');
+            $this->form_validation->set_rules('receiver_city', 'Receiver City', 'required');
+            $this->form_validation->set_rules('receiver_state', 'Receiver State', 'required');
+            $this->form_validation->set_rules('receiver_country_id', 'Receiver Country', 'required');
+            $this->form_validation->set_rules('receiver_zip', 'Receiver ZIP Code', 'required');
+
+            // Validate Consignment
+            $this->form_validation->set_rules('booking_date', 'Booking Date', 'required');
+            $this->form_validation->set_rules('service_type', 'Service Type', 'required');
+            $this->form_validation->set_rules('shipment_type', 'Shipment Type', 'required');
+            $this->form_validation->set_rules('origin_country_id', 'Origin Country', 'required');
+            $this->form_validation->set_rules('destination_country_id', 'Destination Country', 'required');
+            $this->form_validation->set_rules('courier_partner_id', 'Courier Partner', 'required');
+            $this->form_validation->set_rules('customer_id', 'Customer Account', 'required');
+        }
 
         if ($this->form_validation->run() === FALSE) {
             $data['page_title'] = 'Edit Shipment Booking - ' . $shipment->awb_number;
@@ -410,19 +432,23 @@ class Shipment extends CI_Controller {
 
             // Structure data for model
             $shipment_data = array(
-                'booking_date' => $post['booking_date'],
+                'finalize_draft' => $finalize_draft,
+                'awb_number' => ($finalize_draft && isset($post['awb_type']) && $post['awb_type'] == 'manual') ? trim($post['awb_number']) : '',
+                'booking_date' => !empty($post['booking_date']) ? $post['booking_date'] : date('Y-m-d'),
                 'expected_delivery_date' => !empty($post['expected_delivery_date']) ? $post['expected_delivery_date'] : NULL,
-                'service_type' => $post['service_type'],
-                'shipment_type' => $post['shipment_type'],
-                'origin_country_id' => $post['origin_country_id'],
-                'destination_country_id' => $post['destination_country_id'],
-                'courier_partner_id' => $post['courier_partner_id'],
-                'customer_id' => $post['customer_id'],
-                'total_weight' => $post['total_weight_val'],
-                'total_volumetric_weight' => $post['total_volumetric_val'],
-                'chargeable_weight' => $post['chargeable_weight_val'],
-                'total_declared_value' => $post['total_declared_val'],
-                'estimated_charges' => $post['estimated_charges_val'],
+                'service_type' => !empty($post['service_type']) ? $post['service_type'] : 'Express',
+                'shipment_type' => !empty($post['shipment_type']) ? $post['shipment_type'] : 'Non-Documents',
+                'origin_country_id' => intval($post['origin_country_id'] ?? 1),
+                'destination_country_id' => intval($post['destination_country_id'] ?? 0),
+                'courier_partner_id' => intval($post['courier_partner_id'] ?? 0),
+                'forwarding_number' => isset($post['forwarding_number']) ? trim($post['forwarding_number']) : '',
+                'customer_id' => intval($post['customer_id'] ?? 0),
+                'booked_on_behalf_of' => isset($post['booked_on_behalf_of']) ? trim($post['booked_on_behalf_of']) : '',
+                'total_weight' => floatval($post['total_weight_val'] ?? 0),
+                'total_volumetric_weight' => floatval($post['total_volumetric_val'] ?? 0),
+                'chargeable_weight' => floatval($post['chargeable_weight_val'] ?? 0),
+                'total_declared_value' => floatval($post['total_declared_val'] ?? 0),
+                'estimated_charges' => floatval($post['estimated_charges_val'] ?? 0),
                 'sender' => array(
                     'name' => $post['sender_name'],
                     'company_name' => $post['sender_company'],
@@ -495,8 +521,18 @@ class Shipment extends CI_Controller {
                 }
             }
 
-            if ($this->Shipment_model->update_shipment($id, $shipment_data)) {
-                $this->session->set_flashdata('success', 'Shipment Booking updated successfully!');
+            $update_res = $this->Shipment_model->update_shipment($id, $shipment_data);
+            if ($update_res === 'DUPLICATE_AWB') {
+                $this->session->set_flashdata('error', 'The manual AWB number provided already exists in the system.');
+                redirect('shipments/edit/' . $id);
+            } elseif ($update_res) {
+                if ($finalize_draft) {
+                    $this->load->model('Notification_model');
+                    $this->Notification_model->send_shipment_created_notifications($id, NULL);
+                    $this->session->set_flashdata('success', 'Draft finalized and AWB generated successfully!');
+                } else {
+                    $this->session->set_flashdata('success', $is_draft_save ? 'Draft updated successfully.' : 'Shipment Booking updated successfully!');
+                }
                 redirect('shipments');
             } else {
                 $this->session->set_flashdata('error', 'Failed to update shipment booking. Please review your details.');

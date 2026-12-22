@@ -80,7 +80,13 @@
           <tbody>
             <?php foreach($shipments as $s): ?>
               <tr>
-                <td><strong><?php echo $s->awb_number; ?></strong></td>
+                <td>
+                  <?php if (!empty($s->awb_number)): ?>
+                    <strong><?php echo $s->awb_number; ?></strong>
+                  <?php else: ?>
+                    <span class="label label-default">Pending AWB (Draft)</span>
+                  <?php endif; ?>
+                </td>
                 <td><?php echo date('d M Y', strtotime($s->booking_date)); ?></td>
                 <td><?php echo $s->origin_country_name; ?> <i class="fa fa-arrow-right text-muted"></i> <?php echo $s->dest_country_name; ?></td>
                 <td><?php echo $s->courier_partner_name; ?> (<?php echo $s->service_type; ?>)</td>
@@ -90,7 +96,8 @@
                 <td>
                   <?php 
                     $lbl = 'label-default';
-                    if($s->status == 'Booking Created') $lbl = 'label-info';
+                    if($s->status == 'Draft') $lbl = 'label-warning';
+                    elseif($s->status == 'Booking Created') $lbl = 'label-info';
                     elseif($s->status == 'Verification Pending') $lbl = 'label-warning';
                     elseif($s->status == 'Ready For Dispatch' || $s->status == 'Released For Transit') $lbl = 'label-success';
                     elseif($s->status == 'Delivered') $lbl = 'label-primary';

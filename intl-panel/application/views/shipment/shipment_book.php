@@ -20,6 +20,7 @@
           </ul>
 
           <div class="tab-content">
+            <input type="hidden" name="save_mode" id="save_mode" value="final">
             
             <!-- TAB 1: SENDER INFORMATION -->
             <div class="tab-pane active" id="tab-sender">
@@ -39,6 +40,12 @@
                       <strong>Create customer account automatically</strong> (Using sender's details and email as username)
                     </label>
                   </div>
+                </div>
+              </div>
+              <div class="row">
+                <div class="col-md-12 form-group">
+                  <label>Booked on behalf of <small class="text-muted">(Optional)</small></label>
+                  <input type="text" name="booked_on_behalf_of" class="form-control" placeholder="Enter person / company name booked on behalf of">
                 </div>
               </div>
               <div class="row">
@@ -242,6 +249,12 @@
                       <option value="<?php echo $p->id; ?>"><?php echo $p->partner_name; ?></option>
                     <?php endforeach; ?>
                   </select>
+                </div>
+              </div>
+              <div class="row">
+                <div class="col-md-6 form-group">
+                  <label>Forwarding Number <small class="text-muted">(Optional)</small></label>
+                  <input type="text" name="forwarding_number" id="forwarding_number" class="form-control" placeholder="Enter partner forwarding / tracking number">
                 </div>
               </div>
 
@@ -556,9 +569,12 @@
                 </div>
               </div>
 
-              <div style="margin-top: 30px; display: flex; justify-content: space-between;">
+              <div style="margin-top: 30px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
                 <button type="button" class="btn btn-default" onclick="switchTab('#tab-contents')"><i class="fa fa-arrow-left"></i> Back</button>
-                <button type="button" class="btn btn-success btn-lg" id="submitBookingForm"><i class="fa fa-check-circle"></i> Create & Save Booking</button>
+                <div style="display: flex; gap: 10px;">
+                  <button type="button" class="btn btn-warning btn-lg" id="saveDraftForm" title="Save without generating AWB number so corrections can be made later"><i class="fa fa-save"></i> Save as Draft</button>
+                  <button type="button" class="btn btn-success btn-lg" id="submitBookingForm"><i class="fa fa-check-circle"></i> Create & Save Booking</button>
+                </div>
               </div>
             </div>
 
@@ -1104,10 +1120,21 @@
       });
     });
 
+    // Save as Draft (skips strict validation & AWB generation)
+    $('#saveDraftForm').click(function(e) {
+      e.preventDefault();
+      var form = document.getElementById('bookingForm');
+      $('#save_mode').val('draft');
+      form.noValidate = true;
+      form.submit();
+    });
+
     // Intercept submit button click to handle tab-aware HTML5 validation programmatically
     $('#submitBookingForm').click(function(e) {
       e.preventDefault();
       var form = document.getElementById('bookingForm');
+      $('#save_mode').val('final');
+      form.noValidate = false;
       
       if (!form.checkValidity()) {
         var invalid = form.querySelector(':invalid');

@@ -140,11 +140,37 @@ class Shipment_model extends CI_Model {
         return $this->db->get_where('pickup_requests', array('shipment_id' => $shipment_id))->row();
     }
 
+    public function ensure_shipment_master_fields() {
+        static $checked = FALSE;
+        if ($checked) return;
+        $checked = TRUE;
+
+        $cols = array(
+            'forwarding_number'   => "VARCHAR(100) NULL DEFAULT NULL AFTER `courier_partner_id`",
+            'booked_on_behalf_of' => "VARCHAR(150) NULL DEFAULT NULL AFTER `customer_id`"
+        );
+        foreach ($cols as $col_name => $col_def) {
+            $c = $this->db->query("SHOW COLUMNS FROM `shipment_master` LIKE '{$col_name}'");
+            if (!$c || $c->num_rows() == 0) {
+                $this->db->query("ALTER TABLE `shipment_master` ADD COLUMN `{$col_name}` {$col_def}");
+            }
+        }
+        $awb_col = $this->db->query("SHOW COLUMNS FROM `shipment_master` LIKE 'awb_number'")->row();
+        if ($awb_col && strtoupper($awb_col->Null) === 'NO') {
+            $this->db->query("ALTER TABLE `shipment_master` MODIFY COLUMN `awb_number` VARCHAR(50) NULL DEFAULT NULL");
+        }
+    }
+
     public function book_shipment($data) {
+        $this->ensure_shipment_master_fields();
         $this->db->trans_start();
 
-        // 1. Determine AWB
-        if (!empty($data['awb_number'])) {
+        $is_draft = !empty($data['is_draft']);
+
+        // 1. Determine AWB (NULL for Draft until finalized)
+        if ($is_draft) {
+            $awb = NULL;
+        } elseif (!empty($data['awb_number'])) {
             $awb = $data['awb_number'];
             $exists = $this->db->get_where('shipment_master', array('awb_number' => $awb))->num_rows();
             if ($exists > 0) {
@@ -164,13 +190,15 @@ class Shipment_model extends CI_Model {
             'origin_country_id' => $data['origin_country_id'],
             'destination_country_id' => $data['destination_country_id'],
             'courier_partner_id' => $data['courier_partner_id'],
+            'forwarding_number' => !empty($data['forwarding_number']) ? trim($data['forwarding_number']) : NULL,
             'customer_id' => $data['customer_id'],
+            'booked_on_behalf_of' => !empty($data['booked_on_behalf_of']) ? trim($data['booked_on_behalf_of']) : NULL,
             'total_weight' => $data['total_weight'],
             'total_volumetric_weight' => $data['total_volumetric_weight'],
             'chargeable_weight' => $data['chargeable_weight'],
             'total_declared_value' => $data['total_declared_value'],
             'estimated_charges' => $data['estimated_charges'],
-            'status' => 'Booking Created',
+            'status' => $is_draft ? 'Draft' : 'Booking Created',
             'verification_status' => 'Pending',
             'declaration_status' => 'Pending',
             'terms_status' => 'Pending',
@@ -236,12 +264,14 @@ class Shipment_model extends CI_Model {
             }
         }
 
-        // 6. Create initial tracking status
-        $this->add_tracking_stage($shipment_id, 'Booking Created', 'Shipment booking created in system');
-        $this->add_tracking_stage($shipment_id, 'Verification Pending', 'Customer verification checklist is required before transit release');
+        if (!$is_draft) {
+            // 6. Create initial tracking status
+            $this->add_tracking_stage($shipment_id, 'Booking Created', 'Shipment booking created in system');
+            $this->add_tracking_stage($shipment_id, 'Verification Pending', 'Customer verification checklist is required before transit release');
 
-        // 7. Generate invoice
-        $this->Customer_model->generate_invoice($shipment_id, $data['estimated_charges']);
+            // 7. Generate invoice
+            $this->Customer_model->generate_invoice($shipment_id, $data['estimated_charges']);
+        }
 
         // 8. If pickup requested, create pickup record
         if (isset($data['pickup']) && $data['pickup']['requested'] == TRUE) {
@@ -483,6 +513,7 @@ class Shipment_model extends CI_Model {
     }
 
     public function update_shipment($shipment_id, $data) {
+        $this->ensure_shipment_master_fields();
         $this->db->trans_start();
 
         // 1. Update shipment_master
@@ -493,7 +524,9 @@ class Shipment_model extends CI_Model {
             'origin_country_id' => $data['origin_country_id'],
             'destination_country_id' => $data['destination_country_id'],
             'courier_partner_id' => $data['courier_partner_id'],
+            'forwarding_number' => !empty($data['forwarding_number']) ? trim($data['forwarding_number']) : NULL,
             'customer_id' => $data['customer_id'],
+            'booked_on_behalf_of' => !empty($data['booked_on_behalf_of']) ? trim($data['booked_on_behalf_of']) : NULL,
             'total_weight' => $data['total_weight'],
             'total_volumetric_weight' => $data['total_volumetric_weight'],
             'chargeable_weight' => $data['chargeable_weight'],
@@ -501,6 +534,22 @@ class Shipment_model extends CI_Model {
             'estimated_charges' => $data['estimated_charges'],
             'updated_at' => date('Y-m-d H:i:s')
         );
+
+        if (!empty($data['finalize_draft'])) {
+            if (!empty($data['awb_number'])) {
+                $awb = $data['awb_number'];
+                $exists = $this->db->where('awb_number', $awb)->where('id !=', intval($shipment_id))->get('shipment_master')->num_rows();
+                if ($exists > 0) {
+                    $this->db->trans_rollback();
+                    return 'DUPLICATE_AWB';
+                }
+            } else {
+                $awb = $this->generate_awb_number();
+            }
+            $master_data['awb_number'] = $awb;
+            $master_data['status'] = 'Booking Created';
+        }
+
         $this->db->where('id', $shipment_id);
         $this->db->update('shipment_master', $master_data);
 
@@ -561,8 +610,15 @@ class Shipment_model extends CI_Model {
             }
         }
 
-        // 6. Update invoice if exists
+        // 6. Update invoice if exists (or create on draft finalization)
         $invoice = $this->db->get_where('invoices', array('shipment_id' => $shipment_id))->row();
+        if (!empty($data['finalize_draft'])) {
+            $this->add_tracking_stage($shipment_id, 'Booking Created', 'Shipment draft finalized into active booking');
+            $this->add_tracking_stage($shipment_id, 'Verification Pending', 'Customer verification checklist is required before transit release');
+            if (!$invoice) {
+                $this->Customer_model->generate_invoice($shipment_id, $data['estimated_charges']);
+            }
+        }
         if ($invoice) {
             $final_amount = round(floatval($data['estimated_charges']), 2);
             $base_amount  = round($final_amount / 1.18, 2);

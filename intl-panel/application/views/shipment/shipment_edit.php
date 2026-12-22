@@ -23,6 +23,7 @@
           </ul>
 
           <div class="tab-content">
+            <input type="hidden" name="save_mode" id="save_mode" value="<?php echo ($shipment->status === 'Draft') ? 'draft' : 'final'; ?>">
             
             <!-- TAB 1: SENDER INFORMATION -->
             <div class="tab-pane active" id="tab-sender">
@@ -36,6 +37,12 @@
                       <option value="<?php echo $c->id; ?>" <?php echo ($c->id == $shipment->customer_id) ? 'selected' : ''; ?>><?php echo $c->name; ?> <?php echo $c->company_name ? '('.$c->company_name.')' : ''; ?></option>
                     <?php endforeach; ?>
                   </select>
+                </div>
+              </div>
+              <div class="row">
+                <div class="col-md-12 form-group">
+                  <label>Booked on behalf of <small class="text-muted">(Optional)</small></label>
+                  <input type="text" name="booked_on_behalf_of" class="form-control" value="<?php echo htmlspecialchars($shipment->booked_on_behalf_of ?? ''); ?>" placeholder="Enter person / company name booked on behalf of">
                 </div>
               </div>
               <div class="row">
@@ -187,7 +194,7 @@
               <div class="row">
                 <div class="col-md-4 form-group">
                   <label>AWB Number</label>
-                  <input type="text" class="form-control" value="<?php echo $shipment->awb_number; ?>" disabled style="background-color: #f7f9fa; font-weight: bold; color: #000;">
+                  <input type="text" class="form-control" value="<?php echo !empty($shipment->awb_number) ? htmlspecialchars($shipment->awb_number) : 'Pending (Draft)'; ?>" disabled style="background-color: #f7f9fa; font-weight: bold; color: #000;">
                 </div>
                 <div class="col-md-4 form-group">
                   <label>Booking Date <span class="text-danger">*</span></label>
@@ -208,6 +215,12 @@
                       <option value="<?php echo $p->id; ?>" <?php echo ($p->id == $shipment->courier_partner_id) ? 'selected' : ''; ?>><?php echo $p->partner_name; ?></option>
                     <?php endforeach; ?>
                   </select>
+                </div>
+              </div>
+              <div class="row">
+                <div class="col-md-6 form-group">
+                  <label>Forwarding Number <small class="text-muted">(Optional)</small></label>
+                  <input type="text" name="forwarding_number" id="forwarding_number" class="form-control" value="<?php echo htmlspecialchars($shipment->forwarding_number ?? ''); ?>" placeholder="Enter partner forwarding / tracking number">
                 </div>
               </div>
 
@@ -558,11 +571,16 @@
                 </div>
               </div>
 
-              <div style="margin-top: 30px; display: flex; justify-content: space-between;">
+              <div style="margin-top: 30px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
                 <a href="<?php echo site_url('shipments'); ?>" class="btn btn-default btn-lg"><i class="fa fa-arrow-left"></i> Back to Shipment List</a>
-                <div>
+                <div style="display: flex; gap: 10px;">
                   <button type="button" class="btn btn-default btn-lg" onclick="switchTab('#tab-contents')"><i class="fa fa-arrow-left"></i> Back</button>
-                  <button type="button" class="btn btn-success btn-lg" id="submitBookingForm"><i class="fa fa-check-circle"></i> Save & Update Booking</button>
+                  <?php if ($shipment->status === 'Draft'): ?>
+                    <button type="button" class="btn btn-warning btn-lg" id="saveDraftForm"><i class="fa fa-save"></i> Save Draft</button>
+                    <button type="button" class="btn btn-success btn-lg" id="submitBookingForm"><i class="fa fa-check-circle"></i> Finalize &amp; Generate AWB</button>
+                  <?php else: ?>
+                    <button type="button" class="btn btn-success btn-lg" id="submitBookingForm"><i class="fa fa-check-circle"></i> Save &amp; Update Booking</button>
+                  <?php endif; ?>
                 </div>
               </div>
             </div>
@@ -1071,10 +1089,20 @@
       });
     });
 
+    $('#saveDraftForm').click(function(e) {
+      e.preventDefault();
+      var form = document.getElementById('bookingForm');
+      $('#save_mode').val('draft');
+      form.noValidate = true;
+      form.submit();
+    });
+
     // Intercept submit button click to handle tab-aware HTML5 validation programmatically
     $('#submitBookingForm').click(function(e) {
       e.preventDefault();
       var form = document.getElementById('bookingForm');
+      $('#save_mode').val('final');
+      form.noValidate = false;
       
       if (!form.checkValidity()) {
         var invalid = form.querySelector(':invalid');
