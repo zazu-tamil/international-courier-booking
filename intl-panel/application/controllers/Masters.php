@@ -326,8 +326,143 @@ class Masters extends CI_Controller {
     public function franchises() {
         $data['page_title'] = 'Manage Franchises';
         $data['franchises'] = $this->Master_model->get_franchises();
+
+        $all_roles = $this->Master_model->get_roles();
+        $filtered_roles = array();
+        foreach ($all_roles as $r) {
+            if ($r->id != 1 && $r->id != 4) {
+                $filtered_roles[] = $r;
+            }
+        }
+        $data['roles'] = $filtered_roles;
+
         $data['view_path'] = 'masters/franchises_list';
         $this->load->view('templates/dashboard_layout', $data);
+    }
+
+    public function create_franchise_user() {
+        $this->form_validation->set_rules('franchise_id', 'Franchise', 'required|numeric');
+        $this->form_validation->set_rules('role_id', 'Role', 'required|numeric');
+        $this->form_validation->set_rules('username', 'Username', 'required|trim|min_length[4]|is_unique[users.username]');
+        $this->form_validation->set_rules('email', 'Email Address', 'required|trim|valid_email|is_unique[users.email]');
+        $this->form_validation->set_rules('password', 'Password', 'required|min_length[6]');
+
+        if ($this->form_validation->run() === FALSE) {
+            $this->session->set_flashdata('error', validation_errors());
+        } else {
+            $post = $this->input->post(NULL, TRUE);
+            $user_data = array(
+                'username'     => $post['username'],
+                'email'        => $post['email'],
+                'password'     => $post['password'],
+                'role_id'      => $post['role_id'],
+                'franchise_id' => $post['franchise_id']
+            );
+            if ($this->Master_model->add_franchise_user($user_data)) {
+                $this->session->set_flashdata('success', 'Franchise user created successfully.');
+            } else {
+                $this->session->set_flashdata('error', 'Failed to create franchise user.');
+            }
+        }
+        redirect('franchises');
+    }
+
+    public function franchise_users($franchise_id) {
+        $franchise = $this->Master_model->get_franchises($franchise_id);
+        if (!$franchise) {
+            $this->session->set_flashdata('error', 'Franchise not found.');
+            redirect('franchises');
+        }
+
+        $data['page_title'] = 'Users for Franchise: ' . $franchise->name;
+        $data['franchise']  = $franchise;
+        $data['users']      = $this->Master_model->get_franchise_users($franchise_id);
+
+        $all_roles = $this->Master_model->get_roles();
+        $filtered_roles = array();
+        foreach ($all_roles as $r) {
+            if ($r->id != 1 && $r->id != 4) {
+                $filtered_roles[] = $r;
+            }
+        }
+        $data['roles'] = $filtered_roles;
+
+        $data['view_path'] = 'masters/franchise_users_list';
+        $this->load->view('templates/dashboard_layout', $data);
+    }
+
+    public function edit_franchise_user($user_id) {
+        $user = $this->Master_model->get_user($user_id);
+        if (!$user) {
+            $this->session->set_flashdata('error', 'User not found.');
+            redirect('franchises');
+        }
+
+        $this->form_validation->set_rules('username', 'Username', 'required|trim|min_length[4]');
+        $this->form_validation->set_rules('email', 'Email Address', 'required|trim|valid_email');
+        if ($this->input->post('password')) {
+            $this->form_validation->set_rules('password', 'Password', 'min_length[6]');
+        }
+        $this->form_validation->set_rules('role_id', 'Role', 'required|numeric');
+        $this->form_validation->set_rules('status', 'Status', 'required');
+
+        if ($this->form_validation->run() === FALSE) {
+            $this->session->set_flashdata('error', validation_errors());
+        } else {
+            $post = $this->input->post(NULL, TRUE);
+
+            if ($post['email'] !== $user->email) {
+                $exists = $this->db->get_where('users', array('email' => $post['email'], 'deleted_at IS NULL' => null))->row();
+                if ($exists) {
+                    $this->session->set_flashdata('error', 'The Email Address is already in use.');
+                    redirect('franchises/users/' . $user->franchise_id);
+                }
+            }
+            if ($post['username'] !== $user->username) {
+                $exists = $this->db->get_where('users', array('username' => $post['username'], 'deleted_at IS NULL' => null))->row();
+                if ($exists) {
+                    $this->session->set_flashdata('error', 'The Username is already in use.');
+                    redirect('franchises/users/' . $user->franchise_id);
+                }
+            }
+
+            $update_data = array(
+                'username' => $post['username'],
+                'email'    => $post['email'],
+                'role_id'  => $post['role_id'],
+                'status'   => $post['status']
+            );
+            if (!empty($post['password'])) {
+                $update_data['password'] = $post['password'];
+            }
+
+            if ($this->Master_model->update_user($user_id, $update_data)) {
+                $this->session->set_flashdata('success', 'Franchise user updated successfully.');
+            } else {
+                $this->session->set_flashdata('error', 'Failed to update franchise user.');
+            }
+        }
+        redirect('franchises/users/' . $user->franchise_id);
+    }
+
+    public function delete_franchise_user($user_id) {
+        if ($this->session->userdata('role_id') != 1) {
+            $this->session->set_flashdata('error', 'Unauthorized access.');
+            redirect('franchises');
+        }
+
+        $user = $this->Master_model->get_user($user_id);
+        if (!$user) {
+            $this->session->set_flashdata('error', 'User not found.');
+            redirect('franchises');
+        }
+
+        if ($this->Master_model->delete_user($user_id)) {
+            $this->session->set_flashdata('success', 'Franchise user deleted successfully.');
+        } else {
+            $this->session->set_flashdata('error', 'Failed to delete franchise user.');
+        }
+        redirect('franchises/users/' . $user->franchise_id);
     }
 
     public function add_franchise() {

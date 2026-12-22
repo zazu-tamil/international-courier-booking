@@ -39,6 +39,15 @@
                   </span>
                 </td>
                 <td>
+                  <button class="btn btn-info btn-xs create-franchise-user-btn"
+                          data-id="<?php echo $f->id; ?>"
+                          data-name="<?php echo htmlspecialchars($f->name); ?>"
+                          data-toggle="modal" data-target="#createFranchiseUserModal">
+                    <i class="fa fa-user-plus"></i> Create User
+                  </button>
+                  <a href="<?php echo site_url('franchises/users/' . $f->id); ?>" class="btn btn-default btn-xs">
+                    <i class="fa fa-users"></i> View Users
+                  </a>
                   <button class="btn btn-primary btn-xs edit-franchise-btn" 
                           data-id="<?php echo $f->id; ?>"
                           data-name="<?php echo htmlspecialchars($f->name); ?>"
@@ -196,8 +205,59 @@
   </div>
 </div>
 
+<!-- Create Franchise User Modal -->
+<div class="modal fade" id="createFranchiseUserModal" tabindex="-1" role="dialog">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <?php echo form_open('franchises/create-user'); ?>
+        <div class="modal-header">
+          <button type="button" class="close" data-dismiss="modal">×</button>
+          <h4 class="modal-title">Create User for Franchise: <span id="user_franchise_name" class="text-primary" style="font-weight: bold;"></span></h4>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" name="franchise_id" id="user_franchise_id">
+          <div class="form-group">
+            <label>User Role <span class="text-danger">*</span></label>
+            <select name="role_id" class="form-control" required>
+              <option value="">Select Role</option>
+              <?php if (!empty($roles)): ?>
+                <?php foreach($roles as $role): ?>
+                  <option value="<?php echo $role->id; ?>" <?php echo ($role->id == 3) ? 'selected' : ''; ?>><?php echo htmlspecialchars($role->name); ?></option>
+                <?php endforeach; ?>
+              <?php endif; ?>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Username <span class="text-danger">*</span></label>
+            <input type="text" name="username" class="form-control" placeholder="Min 4 characters" required minlength="4">
+          </div>
+          <div class="form-group">
+            <label>Email Address <span class="text-danger">*</span></label>
+            <input type="email" name="email" class="form-control" placeholder="Enter valid email" required>
+          </div>
+          <div class="form-group">
+            <label>Password <span class="text-danger">*</span></label>
+            <input type="password" name="password" class="form-control" placeholder="Min 6 characters" required minlength="6">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
+          <button type="submit" class="btn btn-success"><i class="fa fa-check"></i> Create User</button>
+        </div>
+      <?php echo form_close(); ?>
+    </div>
+  </div>
+</div>
+
 <script>
   $(document).ready(function() {
+    $('.create-franchise-user-btn').click(function() {
+      var id = $(this).data('id');
+      var name = $(this).data('name');
+      $('#user_franchise_id').val(id);
+      $('#user_franchise_name').text(name);
+    });
+
     $('.edit-franchise-btn').click(function() {
       var id = $(this).data('id');
       var name = $(this).data('name');

@@ -36,6 +36,10 @@ $route['franchises'] = 'masters/franchises';
 $route['franchises/add'] = 'masters/add_franchise';
 $route['franchises/edit/(:num)'] = 'masters/edit_franchise/$1';
 $route['franchises/delete/(:num)'] = 'masters/delete_franchise/$1';
+$route['franchises/create-user'] = 'masters/create_franchise_user';
+$route['franchises/users/(:num)'] = 'masters/franchise_users/$1';
+$route['franchises/edit-user/(:num)'] = 'masters/edit_franchise_user/$1';
+$route['franchises/delete-user/(:num)'] = 'masters/delete_franchise_user/$1';
 $route['franchises/settlement'] = 'masters/franchise_settlements';
 
 $route['countries'] = 'masters/countries';
