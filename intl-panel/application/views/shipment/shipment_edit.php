@@ -425,7 +425,10 @@
                   <h4 style="font-weight: 700; margin: 0 0 5px 0;" class="text-blue"><i class="fa fa-list"></i> Consignment contents invoice items</h4>
                   <p class="text-muted" style="margin: 0;">Enter individual items inside the package for customs declaration invoices.</p>
                 </div>
-                <div style="display: flex; gap: 8px; margin-top: 5px;">
+                <div style="display: flex; gap: 8px; margin-top: 5px; flex-wrap: wrap;">
+                  <a href="<?php echo site_url('shipments/export-items/' . $shipment->id); ?>" class="btn btn-info btn-sm" style="font-weight: 600;" title="Download current consignment items as Excel (.xls)">
+                    <i class="fa fa-file-excel-o"></i> Download Items (.xls)
+                  </a>
                   <a href="<?php echo site_url('shipments/download-items-template'); ?>" class="btn btn-default btn-sm" style="font-weight: 600; border-color: #27ae60; color: #27ae60;" title="Download sample Excel template format (.xls)">
                     <i class="fa fa-download"></i> Sample Template (.xls)
                   </a>

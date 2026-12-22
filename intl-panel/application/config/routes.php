@@ -198,6 +198,7 @@ $route['shipments'] = 'shipment/list';
 $route['shipments/book'] = 'shipment/book';
 $route['shipments/download-items-template'] = 'shipment/download_items_template';
 $route['shipments/import-items-excel'] = 'shipment/import_items_excel';
+$route['shipments/export-items/(:num)'] = 'shipment/export_shipment_items/$1';
 $route['shipments/edit/(:num)'] = 'shipment/edit/$1';
 $route['shipments/delete/(:num)'] = 'shipment/delete/$1';
 $route['shipments/view/(:num)'] = 'shipment/view/$1';

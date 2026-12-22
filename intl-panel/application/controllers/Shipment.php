@@ -617,6 +617,86 @@ class Shipment extends CI_Controller {
         exit;
     }
 
+    // --- EXPORT CONSIGNMENT ITEMS TO EXCEL (.xls) IN EDIT MODE ---
+    public function export_shipment_items($shipment_id) {
+        if ($this->session->userdata('role_id') == 4 || $this->session->userdata('role_id') == 3) {
+            $this->session->set_flashdata('error', 'Access Denied.');
+            redirect('dashboard');
+        }
+
+        $shipment = $this->Shipment_model->get_shipments($shipment_id);
+        if (!$shipment) {
+            $this->session->set_flashdata('error', 'Shipment not found.');
+            redirect('shipments');
+        }
+
+        $items = $this->Shipment_model->get_items($shipment_id);
+
+        error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE & ~E_WARNING);
+        ini_set('display_errors', 0);
+
+        require_once APPPATH . 'third_party/PHPExcel.php';
+
+        $objPHPExcel = new PHPExcel();
+        $sheet = $objPHPExcel->setActiveSheetIndex(0);
+        $sheet->setTitle('Consignment Items');
+
+        $headers = array(
+            'A1' => 'S.No',
+            'B1' => 'Item Description',
+            'C1' => 'HS Code',
+            'D1' => 'Quantity',
+            'E1' => 'Unit Value (INR)',
+            'F1' => 'Country of Origin',
+            'G1' => 'Box No'
+        );
+
+        foreach ($headers as $cell => $val) {
+            $sheet->setCellValue($cell, $val);
+        }
+
+        $headerStyle = array(
+            'font' => array('bold' => true, 'color' => array('rgb' => 'FFFFFF')),
+            'fill' => array(
+                'type' => PHPExcel_Style_Fill::FILL_SOLID,
+                'color' => array('rgb' => '3C8DBC')
+            ),
+            'alignment' => array('horizontal' => PHPExcel_Style_Alignment::HORIZONTAL_CENTER)
+        );
+        $sheet->getStyle('A1:G1')->applyFromArray($headerStyle);
+
+        $r = 2;
+        $sno = 1;
+        if (!empty($items)) {
+            foreach ($items as $item) {
+                $sheet->setCellValueExplicit('A' . $r, $sno++, PHPExcel_Cell_DataType::TYPE_NUMERIC);
+                $sheet->setCellValueExplicit('B' . $r, (string)$item->item_description, PHPExcel_Cell_DataType::TYPE_STRING);
+                $sheet->setCellValueExplicit('C' . $r, (string)$item->hs_code, PHPExcel_Cell_DataType::TYPE_STRING);
+                $sheet->setCellValueExplicit('D' . $r, number_format((float)$item->quantity, 0, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
+                $sheet->setCellValueExplicit('E' . $r, number_format((float)$item->unit_value, 2, '.', ''), PHPExcel_Cell_DataType::TYPE_NUMERIC);
+                $sheet->setCellValueExplicit('F' . $r, (string)($item->country_of_origin ?: 'India'), PHPExcel_Cell_DataType::TYPE_STRING);
+                $sheet->setCellValueExplicit('G' . $r, (string)($item->box_number ?: '1'), PHPExcel_Cell_DataType::TYPE_STRING);
+                $r++;
+            }
+        }
+
+        foreach (range('A', 'G') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $awb_clean = preg_replace('/[^A-Za-z0-9_-]/', '_', $shipment->awb_number ?: $shipment_id);
+        $filename = 'consignment_items_' . $awb_clean . '.xls';
+        if (ob_get_length()) {
+            ob_end_clean();
+        }
+        header('Content-Type: application/vnd.ms-excel');
+        header('Content-Disposition: attachment;filename="' . $filename . '"');
+        header('Cache-Control: max-age=0');
+        $objWriter = PHPExcel_IOFactory::createWriter($objPHPExcel, 'Excel5');
+        $objWriter->save('php://output');
+        exit;
+    }
+
     // --- IMPORT CONSIGNMENT ITEMS FROM EXCEL/CSV ---
     public function import_items_excel() {
         error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE & ~E_WARNING);
