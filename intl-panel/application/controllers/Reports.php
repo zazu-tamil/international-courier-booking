@@ -39,4 +39,51 @@ class Reports extends CI_Controller {
 
         $this->load->view('templates/dashboard_layout', $data);
     }
+
+    public function audit_logs() {
+        if ($this->session->userdata('role_id') != 1) {
+            $this->session->set_flashdata('error', 'Only Super Admin can access System Audit Logs.');
+            redirect('dashboard');
+            return;
+        }
+
+        $from_date = trim((string)$this->input->post('from_date')) ?: date('Y-m-d', strtotime('-7 days'));
+        $to_date   = trim((string)$this->input->post('to_date')) ?: date('Y-m-d');
+        $user_id   = intval($this->input->post('user_id'));
+        $keyword   = trim((string)$this->input->post('keyword'));
+
+        $this->db->select('al.*, u.username, r.name as role_name');
+        $this->db->from('audit_logs al');
+        $this->db->join('users u', 'u.id = al.user_id', 'left');
+        $this->db->join('roles r', 'r.id = u.role_id', 'left');
+        $this->db->where('DATE(al.created_at) >=', $from_date);
+        $this->db->where('DATE(al.created_at) <=', $to_date);
+        if ($user_id > 0) {
+            $this->db->where('al.user_id', $user_id);
+        }
+        if ($keyword !== '') {
+            $this->db->group_start()
+                     ->like('al.action', $keyword)
+                     ->or_like('al.details', $keyword)
+                     ->or_like('al.ip_address', $keyword)
+                     ->group_end();
+        }
+        $this->db->order_by('al.id', 'DESC');
+        $this->db->limit(500);
+        $data['logs'] = $this->db->get()->result();
+
+        $data['users_list'] = $this->db->select('id, username')
+                                       ->where('deleted_at IS NULL')
+                                       ->order_by('username', 'ASC')
+                                       ->get('users')->result();
+
+        $data['from_date']  = $from_date;
+        $data['to_date']    = $to_date;
+        $data['user_id']    = $user_id;
+        $data['keyword']    = $keyword;
+        $data['page_title'] = 'System Audit Logs';
+        $data['view_path']  = 'reports/audit_logs';
+
+        $this->load->view('templates/dashboard_layout', $data);
+    }
 }

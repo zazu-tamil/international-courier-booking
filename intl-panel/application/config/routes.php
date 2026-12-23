@@ -18,6 +18,9 @@ $route['change-password'] = 'auth/change_password';
 
 // Dashboards
 $route['dashboard'] = 'dashboard/index';
+$route['dashboard/super-admin'] = 'dashboard/super_admin';
+$route['dashboard/super-admin-data'] = 'dashboard/super_admin_data';
+$route['reports/audit-logs'] = 'reports/audit_logs';
 $route['dashboard/calculate-rate'] = 'dashboard/calculate_rate_ajax';
 $route['dashboard/oda-suggestions'] = 'dashboard/oda_suggestions_ajax';
 $route['dashboard/box-allowance'] = 'dashboard/box_allowance_ajax';

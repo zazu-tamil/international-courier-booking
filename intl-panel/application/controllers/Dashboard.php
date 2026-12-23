@@ -557,6 +557,81 @@ class Dashboard extends CI_Controller {
                 'box_allowance' => $allowance
             )));
     }
+
+    /**
+     * Super Admin Command Center Preview (Role 1 Only - Not in Left Menu)
+     */
+    public function super_admin() {
+        if ($this->session->userdata('role_id') != 1) {
+            show_404();
+            return;
+        }
+
+        $this->load->model('Super_dashboard_model');
+        $range = $this->input->get('range') ?: 'month';
+        $from_date = trim((string)$this->input->get('from_date'));
+        $to_date   = trim((string)$this->input->get('to_date'));
+        if (!in_array($range, array('today', '7d', 'month', '6m', 'all', 'custom'))) {
+            $range = 'month';
+        }
+        if ($range === 'custom' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from_date) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to_date))) {
+            $range = 'month';
+        }
+
+        $data['page_title']       = 'Super Admin Command Center';
+        $data['active_range']     = $range;
+        $data['from_date']        = $from_date ?: date('Y-m-01');
+        $data['to_date']          = $to_date ?: date('Y-m-d');
+        $data['countries']        = $this->Master_model->get_countries();
+        $data['courier_partners'] = $this->Master_model->get_courier_partners();
+        $data['service_types']    = $this->Master_model->get_service_types();
+
+        $data['kpis']             = $this->Super_dashboard_model->get_executive_kpis($range, $from_date, $to_date);
+        $data['pipeline']         = $this->Super_dashboard_model->get_pipeline_and_alerts($range, $from_date, $to_date);
+        $data['financial_trend']  = $this->Super_dashboard_model->get_financial_trend();
+        $data['leaderboard']      = $this->Super_dashboard_model->get_network_leaderboard($range, $from_date, $to_date);
+        $data['corridors']        = $this->Super_dashboard_model->get_carrier_and_corridor_stats($range, $from_date, $to_date);
+        $data['master_health']    = $this->Super_dashboard_model->get_master_health();
+        $data['live_feeds']       = $this->Super_dashboard_model->get_live_feeds();
+
+        $data['view_path']        = 'dashboard/super_admin';
+        $this->load->view('templates/dashboard_layout', $data);
+    }
+
+    /**
+     * AJAX endpoint for Super Admin Command Center timeframe switching
+     */
+    public function super_admin_data() {
+        if ($this->session->userdata('role_id') != 1) {
+            $this->output->set_status_header(403)->set_content_type('application/json')
+                 ->set_output(json_encode(array('status' => 'error', 'message' => 'Access Denied')));
+            return;
+        }
+
+        $this->load->model('Super_dashboard_model');
+        $range = $this->input->get_post('range') ?: 'month';
+        $from_date = trim((string)$this->input->get_post('from_date'));
+        $to_date   = trim((string)$this->input->get_post('to_date'));
+        if (!in_array($range, array('today', '7d', 'month', '6m', 'all', 'custom'))) {
+            $range = 'month';
+        }
+        if ($range === 'custom' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from_date) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to_date))) {
+            $range = 'month';
+        }
+
+        $payload = array(
+            'status'      => 'success',
+            'range'       => $range,
+            'kpis'        => $this->Super_dashboard_model->get_executive_kpis($range, $from_date, $to_date),
+            'pipeline'    => $this->Super_dashboard_model->get_pipeline_and_alerts($range, $from_date, $to_date),
+            'leaderboard' => $this->Super_dashboard_model->get_network_leaderboard($range, $from_date, $to_date),
+            'corridors'   => $this->Super_dashboard_model->get_carrier_and_corridor_stats($range, $from_date, $to_date)
+        );
+
+        $this->output
+            ->set_content_type('application/json')
+            ->set_output(json_encode($payload));
+    }
 }
 
 
