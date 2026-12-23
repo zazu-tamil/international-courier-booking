@@ -228,10 +228,17 @@ class Customer extends CI_Controller {
             redirect('dashboard');
         }
         
-        $data['page_title'] = 'Wallet Load Requests';
-        $data['requests'] = $this->Customer_model->get_wallet_requests();
-        $data['customers'] = $this->Customer_model->get_customers();
-        $data['view_path'] = 'customer/wallet_requests_list';
+        $customer_id = $this->input->post('customer_id');
+        $from_date   = trim((string)$this->input->post('from_date'));
+        $to_date     = trim((string)$this->input->post('to_date'));
+
+        $data['page_title']      = 'Wallet Load Requests';
+        $data['filter_customer'] = $customer_id;
+        $data['filter_from']     = $from_date;
+        $data['filter_to']       = $to_date;
+        $data['requests']        = $this->Customer_model->get_wallet_requests(NULL, $customer_id ?: NULL, $from_date ?: NULL, $to_date ?: NULL);
+        $data['customers']       = $this->Customer_model->get_customers();
+        $data['view_path']       = 'customer/wallet_requests_list';
         $this->load->view('templates/dashboard_layout', $data);
     }
 

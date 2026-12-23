@@ -9,7 +9,8 @@
       </div>
       
       <div class="box-body">
-        <form method="GET" action="<?php echo site_url('customer/wallet-requests'); ?>" class="row" style="margin-bottom: 20px;">
+        <form method="POST" action="<?php echo site_url('customer/wallet-requests'); ?>" class="row" style="margin-bottom: 20px;">
+            <input type="hidden" name="<?php echo $this->security->get_csrf_token_name(); ?>" value="<?php echo $this->security->get_csrf_hash(); ?>" />
             <div class="col-md-3">
                 <label>Customer</label>
                 <select name="customer_id" class="form-control">
