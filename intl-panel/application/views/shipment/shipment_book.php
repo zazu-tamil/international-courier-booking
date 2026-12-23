@@ -340,6 +340,7 @@
                     <th>Height (cm)</th>
                     <th>Actual Weight (kg)</th>
                     <th>Volumetric (kg)</th>
+                    <th>Box Chargeable (kg)</th>
                     <th>Action</th>
                   </tr>
                 </thead>
@@ -351,6 +352,7 @@
                     <td><input type="number" step="0.1" name="height[]" class="form-control box-height" placeholder="cm" required min="1"></td>
                     <td><input type="number" step="0.001" name="actual_weight[]" class="form-control box-actual" placeholder="kg" required min="0.01"></td>
                     <td><input type="text" name="volumetric_weight[]" class="form-control box-volumetric" readonly style="background-color:#eee; font-weight:bold;"></td>
+                    <td><input type="text" class="form-control box-chargeable" readonly style="background-color:#eafaf1; font-weight:bold; color:#008d4c;"></td>
                     <td><button type="button" class="btn btn-danger btn-sm delete-box-btn" disabled><i class="fa fa-trash"></i></button></td>
                   </tr>
                 </tbody>
@@ -795,6 +797,7 @@
     function sumWeights() {
       var total_actual = 0;
       var total_volumetric = 0;
+      var total_chargeable = 0;
       
       $('.box-row').each(function() {
         var row = $(this);
@@ -802,9 +805,13 @@
         
         var act = parseFloat(row.find('.box-actual').val()) || 0;
         var vol = parseFloat(row.find('.box-volumetric').val()) || 0;
+        var higher = Math.max(act, vol);
+        var box_chargeable = (higher > 0) ? Math.ceil(Math.round(higher * 1000) / 1000) : 0;
+        row.find('.box-chargeable').val(box_chargeable);
         
         total_actual += act;
         total_volumetric += vol;
+        total_chargeable += box_chargeable;
       });
 
       $('#total_actual_text').text(total_actual.toFixed(3) + ' kg');
@@ -813,10 +820,9 @@
       $('#total_weight_val').val(total_actual.toFixed(3));
       $('#total_volumetric_val').val(total_volumetric.toFixed(3));
 
-      // Chargeable weight = MAX of actual and volumetric
-      var chargeable = Math.max(total_actual, total_volumetric);
-      $('#chargeable_weight_text').text(chargeable.toFixed(3) + ' kg');
-      $('#chargeable_weight_val').val(chargeable.toFixed(3));
+      // Chargeable weight = sum of each box's rounded-up higher weight
+      $('#chargeable_weight_text').text(total_chargeable.toFixed(3) + ' kg');
+      $('#chargeable_weight_val').val(total_chargeable.toFixed(3));
     }
 
     // Bind inputs keyup/change

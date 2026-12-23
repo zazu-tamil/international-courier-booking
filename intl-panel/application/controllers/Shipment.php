@@ -307,6 +307,19 @@ class Shipment extends CI_Controller {
                 }
             }
 
+            if (!empty($shipment_data['boxes'])) {
+                $box_chargeable_sum = 0;
+                foreach ($shipment_data['boxes'] as $b) {
+                    $higher = max(floatval($b['actual_weight']), floatval($b['volumetric_weight']));
+                    if ($higher > 0) {
+                        $box_chargeable_sum += ceil(round($higher, 3));
+                    }
+                }
+                if ($box_chargeable_sum > 0) {
+                    $shipment_data['chargeable_weight'] = $box_chargeable_sum;
+                }
+            }
+
             // Populate items
             if (isset($post['item_desc']) && is_array($post['item_desc'])) {
                 for ($i = 0; $i < count($post['item_desc']); $i++) {
@@ -490,6 +503,19 @@ class Shipment extends CI_Controller {
                         'actual_weight' => $post['actual_weight'][$i],
                         'volumetric_weight' => $post['volumetric_weight'][$i]
                     );
+                }
+            }
+
+            if (!empty($shipment_data['boxes'])) {
+                $box_chargeable_sum = 0;
+                foreach ($shipment_data['boxes'] as $b) {
+                    $higher = max(floatval($b['actual_weight']), floatval($b['volumetric_weight']));
+                    if ($higher > 0) {
+                        $box_chargeable_sum += ceil(round($higher, 3));
+                    }
+                }
+                if ($box_chargeable_sum > 0) {
+                    $shipment_data['chargeable_weight'] = $box_chargeable_sum;
                 }
             }
 
