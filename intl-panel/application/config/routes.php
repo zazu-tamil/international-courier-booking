@@ -238,6 +238,7 @@ $route['kyc-requests/review/(:num)'] = 'customer/kyc_review/$1';
 
 // Customer Management (Staff Only)
 $route['customers'] = 'customer/list';
+$route['customers/add'] = 'customer/add';
 $route['customers/edit/(:num)'] = 'customer/edit/$1';
 $route['customers/delete/(:num)'] = 'customer/delete/$1';
 $route['kyc-requests/manage/(:num)'] = 'customer/manage_kyc_staff/$1';

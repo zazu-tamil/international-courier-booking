@@ -3,6 +3,11 @@
     <div class="box box-primary">
       <div class="box-header with-border">
         <h3 class="box-title"><i class="fa fa-users"></i> Customers Directory</h3>
+        <div class="box-tools pull-right">
+          <button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#addCustomerModal">
+            <i class="fa fa-plus"></i> Add New Customer
+          </button>
+        </div>
       </div>
       
       <div class="box-body table-responsive">
@@ -173,6 +178,86 @@
           <button type="submit" class="btn btn-primary">Save Changes</button>
         </div>
       </form>
+    </div>
+  </div>
+</div>
+
+<!-- Add Customer Modal -->
+<div class="modal fade" id="addCustomerModal" tabindex="-1" role="dialog">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <?php echo form_open('customers/add', array('id' => 'addCustomerForm')); ?>
+        <div class="modal-header bg-primary">
+          <button type="button" class="close" data-dismiss="modal" style="color:#fff;">×</button>
+          <h4 class="modal-title"><i class="fa fa-user-plus"></i> Add New Customer</h4>
+        </div>
+        <div class="modal-body">
+          <div class="row">
+            <div class="col-md-6 form-group">
+              <label>Customer Name <span class="text-danger">*</span></label>
+              <input type="text" name="name" class="form-control" required>
+            </div>
+            <div class="col-md-6 form-group">
+              <label>Company Name</label>
+              <input type="text" name="company_name" class="form-control">
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-md-6 form-group">
+              <label>Customer Type <span class="text-danger">*</span></label>
+              <select name="customer_type" class="form-control" required>
+                <option value="individual">Individual</option>
+                <option value="business">Business</option>
+              </select>
+            </div>
+            <div class="col-md-6 form-group">
+              <label>Mobile Number <span class="text-danger">*</span></label>
+              <input type="text" name="mobile" class="form-control" required>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-md-6 form-group">
+              <label>Email Address (Login) <span class="text-danger">*</span></label>
+              <input type="email" name="email" class="form-control" required>
+            </div>
+            <div class="col-md-6 form-group">
+              <label>Password <small class="text-muted">(Optional - auto if blank)</small></label>
+              <input type="text" name="password" class="form-control" placeholder="Leave blank to auto-generate">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Physical Address <span class="text-danger">*</span></label>
+            <textarea name="address" class="form-control" rows="2" required></textarea>
+          </div>
+          <div class="row">
+            <div class="col-md-4 form-group">
+              <label>City <span class="text-danger">*</span></label>
+              <input type="text" name="city" class="form-control" required>
+            </div>
+            <div class="col-md-4 form-group">
+              <label>State <span class="text-danger">*</span></label>
+              <input type="text" name="state" class="form-control" required>
+            </div>
+            <div class="col-md-4 form-group">
+              <label>ZIP Code <span class="text-danger">*</span></label>
+              <input type="text" name="zip_code" class="form-control" required>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Country <span class="text-danger">*</span></label>
+            <select name="country_id" class="form-control" required>
+              <option value="">Select Country</option>
+              <?php foreach ($countries as $country): ?>
+                <option value="<?php echo $country->id; ?>"><?php echo htmlspecialchars($country->country_name); ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary"><i class="fa fa-check"></i> Create Customer</button>
+        </div>
+      <?php echo form_close(); ?>
     </div>
   </div>
 </div>

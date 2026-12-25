@@ -3,7 +3,12 @@
     <div class="box box-primary">
       <div class="box-header with-border">
         <h3 class="box-title"><i class="fa fa-pencil-square-o"></i> Create International Shipment Booking</h3>
-        <span class="label label-danger pull-right" style="font-size: 12px; margin-top: 5px;">Office Staff Only</span>
+        <div class="pull-right" style="display: flex; align-items: center; gap: 8px;">
+          <button type="button" class="btn btn-warning btn-sm" onclick="$('#saveDraftForm').click();" title="Save current progress as Draft from any tab">
+            <i class="fa fa-save"></i> Save as Draft
+          </button>
+          <span class="label label-danger" style="font-size: 12px; padding: 5px;">Office Staff Only</span>
+        </div>
       </div>
       
       <?php echo form_open('shipments/book', array('id' => 'bookingForm')); ?>
@@ -1131,6 +1136,7 @@
       e.preventDefault();
       var form = document.getElementById('bookingForm');
       $('#save_mode').val('draft');
+      $('#awb_number').prop('required', false);
       form.noValidate = true;
       form.submit();
     });

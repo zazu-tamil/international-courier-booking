@@ -146,8 +146,8 @@ class Shipment extends CI_Controller {
         $is_draft = ($this->input->post('save_mode') === 'draft');
 
         if ($is_draft) {
-            // Draft mode: allow saving partial details awaiting corrections (no AWB generated)
-            $this->form_validation->set_rules('booking_date', 'Booking Date', 'required');
+            // Draft mode: allow saving partial details from any tab without AWB or strict fields
+            $this->form_validation->set_rules('save_mode', 'Save Mode', 'trim');
         } else {
             // Validate Sender
             $this->form_validation->set_rules('sender_name', 'Sender Name', 'required');
@@ -245,9 +245,10 @@ class Shipment extends CI_Controller {
             }
 
             // Structure data for model
+            $manual_awb = (isset($post['awb_type']) && $post['awb_type'] == 'manual') ? trim((string)($post['awb_number'] ?? '')) : '';
             $shipment_data = array(
                 'is_draft' => $is_draft,
-                'awb_number' => (!$is_draft && isset($post['awb_type']) && $post['awb_type'] == 'manual') ? trim($post['awb_number']) : '',
+                'awb_number' => $manual_awb,
                 'booking_date' => !empty($post['booking_date']) ? $post['booking_date'] : date('Y-m-d'),
                 'expected_delivery_date' => !empty($post['expected_delivery_date']) ? $post['expected_delivery_date'] : NULL,
                 'service_type' => !empty($post['service_type']) ? $post['service_type'] : 'Express',
@@ -397,7 +398,8 @@ class Shipment extends CI_Controller {
         $finalize_draft = ($shipment->status === 'Draft' && $this->input->post('save_mode') !== 'draft');
 
         if ($is_draft_save) {
-            $this->form_validation->set_rules('booking_date', 'Booking Date', 'required');
+            // Draft mode: allow saving partial details from any tab without AWB or strict fields
+            $this->form_validation->set_rules('save_mode', 'Save Mode', 'trim');
         } else {
             // Validate Sender
             $this->form_validation->set_rules('sender_name', 'Sender Name', 'required');
@@ -442,11 +444,43 @@ class Shipment extends CI_Controller {
             $this->load->view('templates/dashboard_layout', $data);
         } else {
             $post = $this->input->post(NULL, TRUE);
+            $customer_id = intval($post['customer_id'] ?? 0);
+            $created_msg = '';
+
+            if ($finalize_draft && isset($post['create_customer_account']) && $post['create_customer_account'] == '1') {
+                $password = 'cust_' . rand(100000, 999999);
+                $cust_data = array(
+                    'email' => $post['sender_email'],
+                    'password' => $password,
+                    'customer_type' => 'individual',
+                    'name' => $post['sender_name'],
+                    'company_name' => $post['sender_company'],
+                    'mobile' => $post['sender_mobile'],
+                    'address' => $post['sender_address'],
+                    'city' => $post['sender_city'],
+                    'state' => $post['sender_state'],
+                    'country_id' => $post['sender_country_id'],
+                    'zip_code' => $post['sender_zip']
+                );
+                $new_customer_id = $this->Auth_model->register_customer($cust_data);
+                if ($new_customer_id) {
+                    $customer_id = $new_customer_id;
+                    $created_msg = ' Automatically created customer login account with Username/Email: <strong>' . htmlspecialchars($post['sender_email']) . '</strong> and Password: <strong>' . htmlspecialchars($password) . '</strong>.';
+                } else {
+                    $db_error = $this->db->error();
+                    $error_message = 'Failed to automatically create customer account. ' . (!empty($db_error['message']) ? 'Error: ' . $db_error['message'] : 'Please try again.');
+                    $this->session->set_flashdata('error', $error_message);
+                    redirect('shipments/edit/' . $id);
+                }
+            }
+
+            $manual_awb = (isset($post['awb_type']) && $post['awb_type'] == 'manual') ? trim((string)($post['awb_number'] ?? '')) : '';
 
             // Structure data for model
             $shipment_data = array(
+                'is_draft_save'  => $is_draft_save,
                 'finalize_draft' => $finalize_draft,
-                'awb_number' => ($finalize_draft && isset($post['awb_type']) && $post['awb_type'] == 'manual') ? trim($post['awb_number']) : '',
+                'awb_number'     => $manual_awb,
                 'booking_date' => !empty($post['booking_date']) ? $post['booking_date'] : date('Y-m-d'),
                 'expected_delivery_date' => !empty($post['expected_delivery_date']) ? $post['expected_delivery_date'] : NULL,
                 'service_type' => !empty($post['service_type']) ? $post['service_type'] : 'Express',
@@ -455,7 +489,7 @@ class Shipment extends CI_Controller {
                 'destination_country_id' => intval($post['destination_country_id'] ?? 0),
                 'courier_partner_id' => intval($post['courier_partner_id'] ?? 0),
                 'forwarding_number' => isset($post['forwarding_number']) ? trim($post['forwarding_number']) : '',
-                'customer_id' => intval($post['customer_id'] ?? 0),
+                'customer_id' => $customer_id,
                 'booked_on_behalf_of' => isset($post['booked_on_behalf_of']) ? trim($post['booked_on_behalf_of']) : '',
                 'total_weight' => floatval($post['total_weight_val'] ?? 0),
                 'total_volumetric_weight' => floatval($post['total_volumetric_val'] ?? 0),
@@ -555,7 +589,7 @@ class Shipment extends CI_Controller {
                 if ($finalize_draft) {
                     $this->load->model('Notification_model');
                     $this->Notification_model->send_shipment_created_notifications($id, NULL);
-                    $this->session->set_flashdata('success', 'Draft finalized and AWB generated successfully!');
+                    $this->session->set_flashdata('success', 'Draft finalized and AWB generated successfully!' . $created_msg);
                 } else {
                     $this->session->set_flashdata('success', $is_draft_save ? 'Draft updated successfully.' : 'Shipment Booking updated successfully!');
                 }

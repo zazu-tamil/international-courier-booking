@@ -2,9 +2,14 @@
   <div class="col-md-12">
     <div class="box box-primary">
       <div class="box-header with-border">
-        <h3 class="box-title"><i class="fa fa-pencil-square-o"></i> Edit International Shipment Booking - <strong><?php echo $shipment->awb_number; ?></strong></h3>
-        <div class="pull-right">
-          <a href="<?php echo site_url('shipments'); ?>" class="btn btn-default btn-sm" style="margin-right: 5px;"><i class="fa fa-list"></i> Back to Shipment List</a>
+        <h3 class="box-title"><i class="fa fa-pencil-square-o"></i> Edit International Shipment Booking - <strong><?php echo !empty($shipment->awb_number) ? htmlspecialchars($shipment->awb_number) : 'DRAFT #' . $shipment->id; ?></strong></h3>
+        <div class="pull-right" style="display: flex; align-items: center; gap: 6px;">
+          <?php if ($shipment->status === 'Draft'): ?>
+            <button type="button" class="btn btn-warning btn-sm" onclick="$('#saveDraftForm').click();" title="Save current progress as Draft from any tab">
+              <i class="fa fa-save"></i> Save as Draft
+            </button>
+          <?php endif; ?>
+          <a href="<?php echo site_url('shipments'); ?>" class="btn btn-default btn-sm"><i class="fa fa-list"></i> Back to Shipment List</a>
           <span class="label label-danger" style="font-size: 12px; padding: 5px; display: inline-block;">Office Staff Only</span>
         </div>
       </div>
@@ -30,13 +35,21 @@
               <h4 style="font-weight: 700; margin-bottom: 20px;" class="text-blue"><i class="fa fa-user"></i> Exporter / Sender Details</h4>
               <div class="row">
                 <div class="col-md-12 form-group">
-                  <label>Exporter Customer Account <span class="text-danger">*</span></label>
+                  <label id="customer_id_label">Exporter Customer Account <span class="text-danger">*</span></label>
                   <select name="customer_id" class="form-control" required>
                     <option value="">Select customer login profile</option>
                     <?php foreach($customers as $c): ?>
                       <option value="<?php echo $c->id; ?>" <?php echo ($c->id == $shipment->customer_id) ? 'selected' : ''; ?>><?php echo $c->name; ?> <?php echo $c->company_name ? '('.$c->company_name.')' : ''; ?></option>
                     <?php endforeach; ?>
                   </select>
+                  <?php if ($shipment->status === 'Draft'): ?>
+                    <div class="checkbox" style="margin-top: 8px;">
+                      <label>
+                        <input type="checkbox" name="create_customer_account" id="create_customer_account" value="1">
+                        <strong>Enter fresh sender &amp; create customer account automatically</strong> (Using sender's details and email as username)
+                      </label>
+                    </div>
+                  <?php endif; ?>
                 </div>
               </div>
               <div class="row">
@@ -192,10 +205,50 @@
               </div>
 
               <div class="row">
-                <div class="col-md-4 form-group">
-                  <label>AWB Number</label>
-                  <input type="text" class="form-control" value="<?php echo !empty($shipment->awb_number) ? htmlspecialchars($shipment->awb_number) : 'Pending (Draft)'; ?>" disabled style="background-color: #f7f9fa; font-weight: bold; color: #000;">
-                </div>
+                <?php if ($shipment->status === 'Draft'): ?>
+                  <?php $has_manual_awb = !empty($shipment->awb_number); ?>
+                  <div class="col-md-2 form-group">
+                    <label>AWB Generation <span class="text-danger">*</span></label>
+                    <select name="awb_type" id="awb_type" class="form-control" onchange="toggleAWBType()">
+                      <option value="auto" <?php echo !$has_manual_awb ? 'selected' : ''; ?>>Auto Generated</option>
+                      <option value="manual" <?php echo $has_manual_awb ? 'selected' : ''; ?>>Manual Entry</option>
+                    </select>
+                  </div>
+                  <div class="col-md-2 form-group">
+                    <label>AWB Number <span class="text-danger" id="awb_req_star" style="<?php echo $has_manual_awb ? 'display:inline;' : 'display:none;'; ?>">*</span></label>
+                    <input type="text" name="awb_number" id="awb_number" class="form-control"
+                           value="<?php echo $has_manual_awb ? htmlspecialchars($shipment->awb_number) : ''; ?>"
+                           placeholder="<?php echo $has_manual_awb ? 'Enter AWB Number' : 'Auto Generated...'; ?>"
+                           <?php echo $has_manual_awb ? '' : 'readonly'; ?>
+                           style="background-color: <?php echo $has_manual_awb ? '#fff' : '#f7f9fa'; ?>; font-weight: bold; color: #000;">
+                  </div>
+                  <script>
+                    function toggleAWBType() {
+                      var type = document.getElementById('awb_type').value;
+                      var input = document.getElementById('awb_number');
+                      var star = document.getElementById('awb_req_star');
+                      if (type === 'manual') {
+                        input.readOnly = false;
+                        input.required = true;
+                        input.placeholder = "Enter AWB Number as INT41";
+                        input.style.backgroundColor = "#fff";
+                        star.style.display = "inline";
+                      } else {
+                        input.readOnly = true;
+                        input.required = false;
+                        input.value = "";
+                        input.placeholder = "Auto Generated...";
+                        input.style.backgroundColor = "#f7f9fa";
+                        star.style.display = "none";
+                      }
+                    }
+                  </script>
+                <?php else: ?>
+                  <div class="col-md-4 form-group">
+                    <label>AWB Number</label>
+                    <input type="text" class="form-control" value="<?php echo htmlspecialchars($shipment->awb_number); ?>" disabled style="background-color: #f7f9fa; font-weight: bold; color: #000;">
+                  </div>
+                <?php endif; ?>
                 <div class="col-md-4 form-group">
                   <label>Booking Date <span class="text-danger">*</span></label>
                   <input type="date" name="booking_date" class="form-control" value="<?php echo $shipment->booking_date; ?>" required>
@@ -1096,10 +1149,23 @@
       });
     });
 
+    function toggleCustomerAccountCreation() {
+      if ($('#create_customer_account').is(':checked')) {
+        $('select[name="customer_id"]').prop('required', false).prop('disabled', true).val('');
+        $('#customer_id_label').find('.text-danger').hide();
+        $('input[name="sender_email"]').prop('required', true);
+      } else {
+        $('select[name="customer_id"]').prop('required', true).prop('disabled', false);
+        $('#customer_id_label').find('.text-danger').show();
+      }
+    }
+    $('#create_customer_account').change(toggleCustomerAccountCreation);
+
     $('#saveDraftForm').click(function(e) {
       e.preventDefault();
       var form = document.getElementById('bookingForm');
       $('#save_mode').val('draft');
+      $('#awb_number').prop('required', false);
       form.noValidate = true;
       form.submit();
     });

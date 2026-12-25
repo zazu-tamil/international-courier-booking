@@ -470,6 +470,64 @@ class Customer extends CI_Controller {
         $this->load->view('templates/dashboard_layout', $data);
     }
 
+    public function add() {
+        if ($this->session->userdata('role_id') == 4) {
+            redirect('dashboard');
+        }
+
+        $this->form_validation->set_rules('name', 'Customer Name', 'required|trim');
+        $this->form_validation->set_rules('customer_type', 'Customer Type', 'required|in_list[individual,business]');
+        $this->form_validation->set_rules('mobile', 'Mobile Number', 'required|trim');
+        $this->form_validation->set_rules('email', 'Email Address', 'required|valid_email|trim');
+        $this->form_validation->set_rules('address', 'Physical Address', 'required|trim');
+        $this->form_validation->set_rules('city', 'City', 'required|trim');
+        $this->form_validation->set_rules('state', 'State', 'required|trim');
+        $this->form_validation->set_rules('country_id', 'Country', 'required|numeric');
+        $this->form_validation->set_rules('zip_code', 'ZIP Code', 'required|trim');
+
+        if ($this->form_validation->run() === FALSE) {
+            $this->session->set_flashdata('error', validation_errors('<div>', '</div>'));
+            redirect('customers');
+            return;
+        }
+
+        $email = trim($this->input->post('email', TRUE));
+        $existing_user = $this->db->get_where('users', array('email' => $email))->row();
+        if ($existing_user) {
+            $this->session->set_flashdata('error', 'A user account with email <strong>' . htmlspecialchars($email) . '</strong> already exists.');
+            redirect('customers');
+            return;
+        }
+
+        $this->load->model('Auth_model');
+        $raw_password = trim((string)$this->input->post('password'));
+        $password = ($raw_password !== '') ? $raw_password : ('cust_' . rand(100000, 999999));
+
+        $cust_data = array(
+            'email'         => $email,
+            'password'      => $password,
+            'customer_type' => $this->input->post('customer_type', TRUE),
+            'name'          => $this->input->post('name', TRUE),
+            'company_name'  => $this->input->post('company_name', TRUE),
+            'mobile'        => $this->input->post('mobile', TRUE),
+            'address'       => $this->input->post('address', TRUE),
+            'city'          => $this->input->post('city', TRUE),
+            'state'         => $this->input->post('state', TRUE),
+            'country_id'    => intval($this->input->post('country_id')),
+            'zip_code'      => $this->input->post('zip_code', TRUE)
+        );
+
+        $new_id = $this->Auth_model->register_customer($cust_data);
+        if ($new_id) {
+            $this->Audit_model->log_activity('Added Customer', 'Created Customer ID: ' . $new_id . ' (' . $cust_data['name'] . ')');
+            $this->session->set_flashdata('success', 'Customer added successfully! Login Email: <strong>' . htmlspecialchars($email) . '</strong> | Password: <strong>' . htmlspecialchars($password) . '</strong>');
+        } else {
+            $db_err = $this->db->error();
+            $this->session->set_flashdata('error', 'Failed to create customer. ' . (!empty($db_err['message']) ? $db_err['message'] : 'Please try again.'));
+        }
+        redirect('customers');
+    }
+
     public function edit($id) {
         if ($this->session->userdata('role_id') == 4) {
             redirect('dashboard');

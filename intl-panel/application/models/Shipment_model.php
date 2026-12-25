@@ -185,6 +185,14 @@ class Shipment_model extends CI_Model {
         // 1. Determine AWB (NULL for Draft until finalized)
         if ($is_draft) {
             $awb = NULL;
+            if (!empty($data['awb_number'])) {
+                $exists = $this->db->get_where('shipment_master', array('awb_number' => $data['awb_number']))->num_rows();
+                if ($exists > 0) {
+                    $this->db->trans_rollback();
+                    return 'DUPLICATE_AWB';
+                }
+                $awb = $data['awb_number'];
+            }
         } elseif (!empty($data['awb_number'])) {
             $awb = $data['awb_number'];
             $exists = $this->db->get_where('shipment_master', array('awb_number' => $awb))->num_rows();
@@ -589,6 +597,18 @@ class Shipment_model extends CI_Model {
             }
             $master_data['awb_number'] = $awb;
             $master_data['status'] = 'Booking Created';
+        } elseif (!empty($data['is_draft_save'])) {
+            if (!empty($data['awb_number'])) {
+                $awb = $data['awb_number'];
+                $exists = $this->db->where('awb_number', $awb)->where('id !=', intval($shipment_id))->get('shipment_master')->num_rows();
+                if ($exists > 0) {
+                    $this->db->trans_rollback();
+                    return 'DUPLICATE_AWB';
+                }
+                $master_data['awb_number'] = $awb;
+            } else {
+                $master_data['awb_number'] = NULL;
+            }
         }
 
         $this->db->where('id', $shipment_id);
