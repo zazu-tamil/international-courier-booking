@@ -90,9 +90,9 @@
       <div class="box-body" style="background-color: #fcfcfc; border-bottom: 1px solid #f0f0f0; padding: 15px;">
         <?php echo form_open('rates', array('id' => 'filterForm', 'class' => 'row', 'method' => 'post')); ?>
           <div class="col-md-3 col-sm-6 form-group">
-            <label class="control-label" style="font-size: 12px; font-weight: 600; text-transform: uppercase; color: #555;">Destination Country</label>
-            <select name="dest_country" class="form-control input-sm select2" style="width: 100%;">
-              <option value="">All Destination Countries</option>
+            <label class="control-label" style="font-size: 12px; font-weight: 600; text-transform: uppercase; color: #555;">Destination Country <span class="text-danger">*</span></label>
+            <select name="dest_country" id="filterDestCountry" class="form-control input-sm select2" style="width: 100%;" required>
+              <option value="">-- Select Destination Country --</option>
               <?php foreach ($countries as $c): ?>
                 <option value="<?php echo $c->id; ?>" <?php echo (!empty($filters['destination_country_id']) && $filters['destination_country_id'] == $c->id) ? 'selected' : ''; ?>>
                   <?php echo htmlspecialchars($c->country_name); ?> (<?php echo $c->country_code; ?>)
@@ -102,9 +102,9 @@
           </div>
 
           <div class="col-md-2 col-sm-6 form-group">
-            <label class="control-label" style="font-size: 12px; font-weight: 600; text-transform: uppercase; color: #555;">Courier Partner</label>
-            <select name="partner" class="form-control input-sm select2" style="width: 100%;">
-              <option value="">All Partners</option>
+            <label class="control-label" style="font-size: 12px; font-weight: 600; text-transform: uppercase; color: #555;">Courier Partner <span class="text-danger">*</span></label>
+            <select name="partner" id="filterPartner" class="form-control input-sm select2" style="width: 100%;" required>
+              <option value="">-- Select Courier Partner --</option>
               <?php foreach ($courier_partners as $p): ?>
                 <option value="<?php echo $p->id; ?>" <?php echo (!empty($filters['courier_partner_id']) && $filters['courier_partner_id'] == $p->id) ? 'selected' : ''; ?>>
                   <?php echo htmlspecialchars($p->partner_name); ?>
@@ -115,7 +115,7 @@
 
           <div class="col-md-2 col-sm-6 form-group">
             <label class="control-label" style="font-size: 12px; font-weight: 600; text-transform: uppercase; color: #555;">Service Type</label>
-            <select name="service_type" class="form-control input-sm">
+            <select name="service_type" id="filterServiceType" class="form-control input-sm">
               <option value="">All Service Types</option>
               <?php foreach ($service_types as $st): ?>
                 <option value="<?php echo htmlspecialchars($st->service_name); ?>" <?php echo (!empty($filters['service_type']) && $filters['service_type'] == $st->service_name) ? 'selected' : ''; ?>>
@@ -127,7 +127,7 @@
 
           <div class="col-md-3 col-sm-6 form-group">
             <label class="control-label" style="font-size: 12px; font-weight: 600; text-transform: uppercase; color: #555;">Shipment Type</label>
-            <select name="shipment_type" class="form-control input-sm">
+            <select name="shipment_type" id="filterShipmentType" class="form-control input-sm">
               <option value="">All Shipment Types</option>
               <option value="Documents (Paper / Files)" <?php echo (!empty($filters['shipment_type']) && $filters['shipment_type'] == 'Documents (Paper / Files)') ? 'selected' : ''; ?>>Documents (Paper / Files)</option>
               <option value="Non-Documents (Commercial Goods / Parcels)" <?php echo (!empty($filters['shipment_type']) && $filters['shipment_type'] == 'Non-Documents (Commercial Goods / Parcels)') ? 'selected' : ''; ?>>Non-Documents (Commercial Goods / Parcels)</option>
@@ -137,7 +137,7 @@
 
           <div class="col-md-1 col-sm-6 form-group">
             <label class="control-label" style="font-size: 12px; font-weight: 600; text-transform: uppercase; color: #555;">Status</label>
-            <select name="status" class="form-control input-sm">
+            <select name="status" id="filterStatus" class="form-control input-sm">
               <option value="">All</option>
               <option value="Active" <?php echo (!empty($filters['status']) && $filters['status'] == 'Active') ? 'selected' : ''; ?>>Active</option>
               <option value="Inactive" <?php echo (!empty($filters['status']) && $filters['status'] == 'Inactive') ? 'selected' : ''; ?>>Inactive</option>
@@ -180,89 +180,6 @@
             </tr>
           </thead>
           <tbody>
-            <?php if (!empty($rates)): ?>
-              <?php $sno = 1; foreach ($rates as $r): ?>
-                <tr>
-                  <td style="text-align: center; vertical-align: middle;"><input type="checkbox" class="rate-row-check" value="<?php echo $r->id; ?>"></td>
-                  <td style="text-align: center; vertical-align: middle;"><?php echo $sno++; ?></td>
-                  <td style="vertical-align: middle;">
-                    <strong><i class="fa fa-globe text-primary" style="margin-right: 4px;"></i> <?php echo htmlspecialchars($r->destination_country); ?></strong>
-                    <?php if (!empty($r->country_code)): ?>
-                      <span class="label label-default" style="font-size: 10px; margin-left: 4px;"><?php echo htmlspecialchars($r->country_code); ?></span>
-                    <?php endif; ?>
-                  </td>
-                  <td style="vertical-align: middle;">
-                    <span class="badge bg-purple" style="font-size: 11px; padding: 4px 8px; font-weight: normal;">
-                      <i class="fa fa-truck"></i> <?php echo htmlspecialchars($r->courier_partner_name); ?>
-                    </span>
-                  </td>
-                  <td style="vertical-align: middle;">
-                    <?php 
-                      $service_badge = 'label-info';
-                      if (stripos($r->service_type, 'Saver') !== false) $service_badge = 'label-warning';
-                      if (stripos($r->service_type, 'Economy') !== false) $service_badge = 'label-success';
-                    ?>
-                    <span class="label <?php echo $service_badge; ?>" style="font-size: 11px;"><?php echo htmlspecialchars($r->service_type); ?></span>
-                  </td>
-                  <td style="vertical-align: middle;">
-                    <?php if (stripos($r->shipment_type, 'Documents') !== false && stripos($r->shipment_type, 'Non-') === false): ?>
-                      <i class="fa fa-file-text-o text-orange"></i>
-                    <?php else: ?>
-                      <i class="fa fa-cubes text-blue"></i>
-                    <?php endif; ?>
-                    <span style="font-size: 12px; margin-left: 3px;"><?php echo htmlspecialchars($r->shipment_type); ?></span>
-                  </td>
-                  <td style="vertical-align: middle;"><?php echo !empty($r->shrt_code) ? htmlspecialchars($r->shrt_code) : '<span class="text-muted">-</span>'; ?></td>
-                  <td style="vertical-align: middle;"><?php echo !empty($r->zone) ? htmlspecialchars($r->zone) : '<span class="text-muted">-</span>'; ?></td>
-                  <td style="vertical-align: middle;"><?php echo !empty($r->postal_code) ? htmlspecialchars($r->postal_code) : '<span class="text-muted">-</span>'; ?></td>
-                  <td style="vertical-align: middle;"><?php echo !empty($r->state) ? htmlspecialchars($r->state) : '<span class="text-muted">-</span>'; ?></td>
-                  <td style="vertical-align: middle;"><?php echo !empty($r->city) ? htmlspecialchars($r->city) : '<span class="text-muted">-</span>'; ?></td>
-                  <td style="text-align: right; vertical-align: middle; font-weight: 600;">
-                    <code><?php echo number_format($r->weight, 3); ?> kg</code>
-                  </td>
-                  <td style="text-align: right; vertical-align: middle; font-size: 14px; font-weight: 700; color: #008d4c;">
-                    ₹ <?php echo number_format($r->rate, 2); ?>
-                    <?php if (isset($r->base_rate) && floatval($r->base_rate) > 0): ?>
-                      <div style="font-size: 10px; font-weight: normal; color: #666;">Base: ₹<?php echo number_format($r->base_rate, 2); ?></div>
-                    <?php endif; ?>
-                  </td>
-                  <td style="text-align: center; vertical-align: middle;">
-                    <a href="<?php echo site_url('rates/toggle-status/' . $r->id); ?>" 
-                       class="btn-toggle-status" 
-                       data-id="<?php echo $r->id; ?>"
-                       title="Click to toggle status">
-                      <?php if ($r->status === 'Active'): ?>
-                        <span class="label label-success" style="cursor: pointer;"><i class="fa fa-check"></i> Active</span>
-                      <?php else: ?>
-                        <span class="label label-danger" style="cursor: pointer;"><i class="fa fa-times"></i> Inactive</span>
-                      <?php endif; ?>
-                    </a>
-                  </td>
-                  <td style="text-align: center; vertical-align: middle; white-space: nowrap;">
-                    <button type="button" 
-                            class="btn btn-primary btn-xs btn-edit-rate" 
-                            data-id="<?php echo $r->id; ?>" 
-                            title="Edit Rate">
-                      <i class="fa fa-pencil"></i> Edit
-                    </button>
-                    <a href="<?php echo site_url('rates/delete/' . $r->id); ?>" 
-                       class="btn btn-danger btn-xs" 
-                       onclick="return confirm('Are you sure you want to delete this rate slab for <?php echo htmlspecialchars(addslashes($r->destination_country)); ?>?');" 
-                       title="Delete Rate">
-                      <i class="fa fa-trash"></i> Delete
-                    </a>
-                  </td>
-                </tr>
-              <?php endforeach; ?>
-            <?php else: ?>
-              <tr>
-                <td colspan="15" class="text-center" style="padding: 30px; color: #888;">
-                  <i class="fa fa-folder-open-o fa-3x" style="color: #ccc; margin-bottom: 10px; display: block;"></i>
-                  <strong>No shipping rates found matching the selected criteria.</strong><br>
-                  <span style="font-size: 12px;">Click "Add New Rate" or "Import Excel / CSV" to populate the rate matrix.</span>
-                </td>
-              </tr>
-            <?php endif; ?>
           </tbody>
         </table>
       </div>
@@ -1157,19 +1074,64 @@ $(document).ready(function() {
     $('#ratesV2Table').DataTable().destroy();
   }
 
-  // DataTable init
+  // Server-Side AJAX DataTable init
+  var ratesCsrfName = '<?php echo $this->security->get_csrf_token_name(); ?>';
+  var ratesCsrfHash = '<?php echo $this->security->get_csrf_hash(); ?>';
+
   var table = $('#ratesV2Table').DataTable({
     "destroy": true,
+    "processing": true,
+    "serverSide": true,
     "pageLength": 25,
-    "lengthMenu": [[10, 25, 50, 100, 250, -1], [10, 25, 50, 100, 250, "All"]],
-    "order": [[2, "asc"], [3, "asc"], [11, "asc"]],
+    "lengthMenu": [[10, 25, 50, 100, 250], [10, 25, 50, 100, 250]],
+    "order": [[11, "asc"]],
+    "ajax": {
+      "url": "<?php echo site_url('rates/ajax-list'); ?>",
+      "type": "POST",
+      "data": function(d) {
+        d[ratesCsrfName]  = ratesCsrfHash;
+        d.dest_country    = $('#filterDestCountry').val();
+        d.partner         = $('#filterPartner').val();
+        d.service_type    = $('#filterServiceType').val();
+        d.shipment_type   = $('#filterShipmentType').val();
+        d.status          = $('#filterStatus').val();
+      },
+      "dataSrc": function(json) {
+        if (json && json.csrf_hash) {
+          ratesCsrfHash = json.csrf_hash;
+        }
+        return (json && json.data) ? json.data : [];
+      }
+    },
     "columnDefs": [
-      { "targets": [0, 1, 13, 14], "orderable": false }
+      { "targets": [0, 1, 13, 14], "orderable": false },
+      { "targets": [0, 1, 13, 14], "className": "text-center" },
+      { "targets": [11, 12], "className": "text-right" }
     ],
     "language": {
       "search": "_INPUT_",
-      "searchPlaceholder": "Search rates matrix...",
-      "emptyTable": "No rates available in table."
+      "searchPlaceholder": "Search short code, zone, postal, state, city, weight...",
+      "emptyTable": "Please select both a Destination Country and Courier Partner to load rates.",
+      "zeroRecords": "No shipping rates found matching the selected criteria."
+    }
+  });
+
+  $('#filterForm').on('submit', function(e) {
+    e.preventDefault();
+    if (!$('#filterDestCountry').val() || !$('#filterPartner').val()) {
+      alert('Please select both Destination Country and Courier Partner.');
+      return;
+    }
+    $('#selectAllRates').prop('checked', false);
+    table.ajax.reload();
+  });
+
+  $('#filterDestCountry, #filterPartner, #filterServiceType, #filterShipmentType, #filterStatus').on('change', function() {
+    if ($('#filterDestCountry').val() && $('#filterPartner').val()) {
+      $('#selectAllRates').prop('checked', false);
+      table.ajax.reload();
+    } else {
+      table.clear().draw();
     }
   });
 

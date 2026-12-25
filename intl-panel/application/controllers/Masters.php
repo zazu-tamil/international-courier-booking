@@ -668,20 +668,119 @@ class Masters extends CI_Controller {
         $data['countries']        = $this->Master_model->get_countries();
         $data['courier_partners'] = $this->Master_model->get_courier_partners();
         $data['service_types']    = $this->Master_model->get_service_types();
-        $data['rates']            = $this->Master_model->get_rates_v2($filters);
         $data['filters']          = $filters;
 
-        // Statistics
-        $all_v2 = $this->Master_model->get_rates_v2();
-        $data['total_count']     = count($all_v2);
-        $data['active_count']    = count(array_filter($all_v2, function($r) { return $r->status === 'Active'; }));
-        $unique_countries        = array_unique(array_column($all_v2, 'destination_country_id'));
-        $data['countries_count'] = count($unique_countries);
-        $unique_partners         = array_unique(array_column($all_v2, 'courier_partner_id'));
-        $data['partners_count']  = count($unique_partners);
+        // Lightweight SQL aggregation for header statistics (no full-table row fetch)
+        $stats = $this->Master_model->get_rates_v2_stats();
+        $data['total_count']     = $stats['total_count'];
+        $data['active_count']    = $stats['active_count'];
+        $data['countries_count'] = $stats['countries_count'];
+        $data['partners_count']  = $stats['partners_count'];
 
         $data['view_path'] = 'masters/rates_list_v2';
         $this->load->view('templates/dashboard_layout', $data);
+    }
+
+    public function rates_ajax_list() {
+        $draw   = intval($this->input->post('draw'));
+        $start  = max(0, intval($this->input->post('start')));
+        $length = intval($this->input->post('length'));
+        if ($length <= 0) {
+            $length = 25;
+        }
+        $search_arr = $this->input->post('search');
+        $search     = is_array($search_arr) && isset($search_arr['value']) ? trim($search_arr['value']) : '';
+
+        $order_arr = $this->input->post('order');
+        $order_col = (is_array($order_arr) && isset($order_arr[0]['column'])) ? intval($order_arr[0]['column']) : 11;
+        $order_dir = (is_array($order_arr) && isset($order_arr[0]['dir'])) ? $order_arr[0]['dir'] : 'asc';
+
+        $filters = array(
+            'destination_country_id' => $this->input->post('dest_country'),
+            'courier_partner_id'     => $this->input->post('partner'),
+            'service_type'           => $this->input->post('service_type'),
+            'shipment_type'          => $this->input->post('shipment_type'),
+            'status'                 => $this->input->post('status')
+        );
+
+        if (empty($filters['destination_country_id']) || empty($filters['courier_partner_id'])) {
+            $this->output
+                ->set_content_type('application/json')
+                ->set_output(json_encode(array(
+                    'draw'            => $draw,
+                    'recordsTotal'    => 0,
+                    'recordsFiltered' => 0,
+                    'data'            => array(),
+                    'csrf_hash'       => $this->security->get_csrf_hash()
+                )));
+            return;
+        }
+
+        $total_records    = $this->Master_model->count_rates_v2($filters);
+        $filtered_records = ($search !== '') ? $this->Master_model->count_filtered_rates_v2($filters, $search) : $total_records;
+        $rows             = $this->Master_model->get_rates_v2_datatable($filters, $search, $length, $start, $order_col, $order_dir);
+
+        $data = array();
+        $sno  = $start + 1;
+        foreach ($rows as $r) {
+            $country_html = '<strong><i class="fa fa-globe text-primary" style="margin-right: 4px;"></i> ' . htmlspecialchars($r->destination_country) . '</strong>';
+            if (!empty($r->destination_country_code)) {
+                $country_html .= ' <span class="label label-default" style="font-size: 10px; margin-left: 4px;">' . htmlspecialchars($r->destination_country_code) . '</span>';
+            }
+
+            $partner_html = '<span class="badge bg-purple" style="font-size: 11px; padding: 4px 8px; font-weight: normal;"><i class="fa fa-truck"></i> ' . htmlspecialchars($r->courier_partner_name) . '</span>';
+
+            $service_badge = 'label-info';
+            if (stripos($r->service_type, 'Saver') !== FALSE) $service_badge = 'label-warning';
+            if (stripos($r->service_type, 'Economy') !== FALSE) $service_badge = 'label-success';
+            $service_html = '<span class="label ' . $service_badge . '" style="font-size: 11px;">' . htmlspecialchars($r->service_type) . '</span>';
+
+            $ship_icon = (stripos($r->shipment_type, 'Documents') !== FALSE && stripos($r->shipment_type, 'Non-') === FALSE)
+                ? '<i class="fa fa-file-text-o text-orange"></i>'
+                : '<i class="fa fa-cubes text-blue"></i>';
+            $ship_html = $ship_icon . ' <span style="font-size: 12px; margin-left: 3px;">' . htmlspecialchars($r->shipment_type) . '</span>';
+
+            $rate_html = '₹ ' . number_format($r->rate, 2);
+            if (isset($r->base_rate) && floatval($r->base_rate) > 0) {
+                $rate_html .= '<div style="font-size: 10px; font-weight: normal; color: #666;">Base: ₹' . number_format($r->base_rate, 2) . '</div>';
+            }
+
+            $status_badge = ($r->status === 'Active')
+                ? '<span class="label label-success" style="cursor: pointer;"><i class="fa fa-check"></i> Active</span>'
+                : '<span class="label label-danger" style="cursor: pointer;"><i class="fa fa-times"></i> Inactive</span>';
+            $status_html = '<a href="' . site_url('rates/toggle-status/' . $r->id) . '" class="btn-toggle-status" data-id="' . $r->id . '" title="Click to toggle status">' . $status_badge . '</a>';
+
+            $actions_html = '<button type="button" class="btn btn-primary btn-xs btn-edit-rate" data-id="' . $r->id . '" title="Edit Rate"><i class="fa fa-pencil"></i> Edit</button> '
+                . '<a href="' . site_url('rates/delete/' . $r->id) . '" class="btn btn-danger btn-xs" onclick="return confirm(\'Are you sure you want to delete this rate slab for ' . htmlspecialchars(addslashes($r->destination_country)) . '?\');" title="Delete Rate"><i class="fa fa-trash"></i> Delete</a>';
+
+            $data[] = array(
+                '<input type="checkbox" class="rate-row-check" value="' . $r->id . '">',
+                $sno++,
+                $country_html,
+                $partner_html,
+                $service_html,
+                $ship_html,
+                !empty($r->shrt_code) ? htmlspecialchars($r->shrt_code) : '<span class="text-muted">-</span>',
+                !empty($r->zone) ? htmlspecialchars($r->zone) : '<span class="text-muted">-</span>',
+                !empty($r->postal_code) ? htmlspecialchars($r->postal_code) : '<span class="text-muted">-</span>',
+                !empty($r->state) ? htmlspecialchars($r->state) : '<span class="text-muted">-</span>',
+                !empty($r->city) ? htmlspecialchars($r->city) : '<span class="text-muted">-</span>',
+                '<code>' . number_format($r->weight, 3) . ' kg</code>',
+                $rate_html,
+                $status_html,
+                $actions_html
+            );
+        }
+
+        $this->output
+            ->set_content_type('application/json')
+            ->set_output(json_encode(array(
+                'draw'            => $draw,
+                'recordsTotal'    => $total_records,
+                'recordsFiltered' => $filtered_records,
+                'data'            => $data,
+                'csrf_hash'       => $this->security->get_csrf_hash()
+            )));
     }
 
     public function add_rate() {

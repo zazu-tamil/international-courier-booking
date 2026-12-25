@@ -54,6 +54,7 @@ $route['partners/add'] = 'masters/add_partner';
 $route['partners/edit/(:num)'] = 'masters/edit_partner/$1';
 
 $route['rates'] = 'masters/rates';
+$route['rates/ajax-list'] = 'masters/rates_ajax_list';
 $route['rates/add'] = 'masters/add_rate';
 $route['rates/edit/(:num)'] = 'masters/edit_rate/$1';
 $route['rates/get/(:num)'] = 'masters/get_rate_json/$1';

@@ -565,6 +565,110 @@ class Master_model extends CI_Model {
         return $this->get_rates_v2(array(), $id);
     }
 
+    public function get_rates_v2_stats() {
+        $this->ensure_rates_v2_schema();
+        $row = $this->db->query("
+            SELECT 
+                COUNT(id) AS total_count,
+                COALESCE(SUM(CASE WHEN status = 'Active' THEN 1 ELSE 0 END), 0) AS active_count,
+                COUNT(DISTINCT destination_country_id) AS countries_count,
+                COUNT(DISTINCT courier_partner_id) AS partners_count
+            FROM shipping_rates_v2
+            WHERE deleted_at IS NULL
+        ")->row();
+
+        return array(
+            'total_count'     => $row ? (int)$row->total_count : 0,
+            'active_count'    => $row ? (int)$row->active_count : 0,
+            'countries_count' => $row ? (int)$row->countries_count : 0,
+            'partners_count'  => $row ? (int)$row->partners_count : 0
+        );
+    }
+
+    private function apply_rates_v2_datatable_filters($filters = array(), $search = '') {
+        $this->db->from('shipping_rates_v2 r');
+        $this->db->join('countries c', 'c.id = r.destination_country_id', 'left');
+        $this->db->join('courier_partners p', 'p.id = r.courier_partner_id', 'left');
+        $this->db->where('r.deleted_at IS NULL');
+        $this->db->where('r.destination_country_id', intval($filters['destination_country_id']));
+        $this->db->where('r.courier_partner_id', intval($filters['courier_partner_id']));
+
+        if (!empty($filters['service_type'])) {
+            $this->db->where('r.service_type', $filters['service_type']);
+        }
+        if (!empty($filters['shipment_type'])) {
+            $this->db->where('r.shipment_type', $filters['shipment_type']);
+        }
+        if (!empty($filters['status'])) {
+            $this->db->where('r.status', $filters['status']);
+        }
+
+        if ($search !== '') {
+            $this->db->group_start()
+                     ->like('r.service_type', $search)
+                     ->or_like('r.shipment_type', $search)
+                     ->or_like('r.shrt_code', $search)
+                     ->or_like('r.zone', $search)
+                     ->or_like('r.postal_code', $search)
+                     ->or_like('r.state', $search)
+                     ->or_like('r.city', $search)
+                     ->or_like('r.weight', $search)
+                     ->or_like('r.rate', $search)
+                     ->group_end();
+        }
+    }
+
+    public function count_rates_v2($filters = array()) {
+        if (empty($filters['destination_country_id']) || empty($filters['courier_partner_id'])) {
+            return 0;
+        }
+        $this->apply_rates_v2_datatable_filters($filters, '');
+        return (int)$this->db->count_all_results();
+    }
+
+    public function count_filtered_rates_v2($filters = array(), $search = '') {
+        if (empty($filters['destination_country_id']) || empty($filters['courier_partner_id'])) {
+            return 0;
+        }
+        $this->apply_rates_v2_datatable_filters($filters, $search);
+        return (int)$this->db->count_all_results();
+    }
+
+    public function get_rates_v2_datatable($filters = array(), $search = '', $limit = 25, $start = 0, $order_col = 'r.weight', $order_dir = 'ASC') {
+        if (empty($filters['destination_country_id']) || empty($filters['courier_partner_id'])) {
+            return array();
+        }
+
+        $allowed_cols = array(
+            2 => 'c.country_name',
+            3 => 'p.partner_name',
+            4 => 'r.service_type',
+            5 => 'r.shipment_type',
+            6 => 'r.shrt_code',
+            7 => 'r.zone',
+            8 => 'r.postal_code',
+            9 => 'r.state',
+            10 => 'r.city',
+            11 => 'r.weight',
+            12 => 'r.rate'
+        );
+        $order_by = isset($allowed_cols[$order_col]) ? $allowed_cols[$order_col] : 'r.weight';
+        $dir = (strtoupper($order_dir) === 'DESC') ? 'DESC' : 'ASC';
+
+        $this->db->select('r.*, c.country_name as destination_country, c.country_code as destination_country_code, p.partner_name as courier_partner_name');
+        $this->apply_rates_v2_datatable_filters($filters, $search);
+        $this->db->order_by($order_by, $dir);
+        if ($order_by !== 'r.weight') {
+            $this->db->order_by('r.weight', 'ASC');
+        }
+        if ($limit > 0) {
+            $this->db->limit((int)$limit, (int)$start);
+        }
+
+        $query = $this->db->get();
+        return ($query) ? $query->result() : array();
+    }
+
     public function add_rate_v2($data) {
         $this->ensure_rates_v2_schema();
         $breakdown = $this->compute_rate_breakdown($data);
