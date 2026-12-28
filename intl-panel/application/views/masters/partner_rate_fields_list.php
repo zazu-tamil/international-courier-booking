@@ -14,9 +14,9 @@
       <div class="box-body" style="background-color: #fcfcfc; border-bottom: 1px solid #f0f0f0; padding: 14px;">
         <?php echo form_open('partner-rate-fields', array('class' => 'row', 'method' => 'post')); ?>
           <div class="col-md-3 col-sm-6 form-group">
-            <label style="font-size: 12px; font-weight: 600;">Destination Country</label>
-            <select name="dest_country" class="form-control input-sm select2" style="width: 100%;">
-              <option value="">All Countries</option>
+            <label style="font-size: 12px; font-weight: 600;">Destination Country <span class="text-danger">*</span></label>
+            <select name="dest_country" class="form-control input-sm select2" style="width: 100%;" required>
+              <option value="">-- Select Destination Country --</option>
               <?php foreach ($countries as $c): ?>
                 <option value="<?php echo $c->id; ?>" <?php echo (!empty($filters['destination_country_id']) && $filters['destination_country_id'] == $c->id) ? 'selected' : ''; ?>>
                   <?php echo htmlspecialchars($c->country_name); ?> (<?php echo htmlspecialchars($c->country_code); ?>)
@@ -25,9 +25,9 @@
             </select>
           </div>
           <div class="col-md-3 col-sm-6 form-group">
-            <label style="font-size: 12px; font-weight: 600;">Courier Partner</label>
-            <select name="partner" class="form-control input-sm select2" style="width: 100%;">
-              <option value="">All Partners</option>
+            <label style="font-size: 12px; font-weight: 600;">Courier Partner <span class="text-danger">*</span></label>
+            <select name="partner" class="form-control input-sm select2" style="width: 100%;" required>
+              <option value="">-- Select Courier Partner --</option>
               <?php foreach ($courier_partners as $p): ?>
                 <option value="<?php echo $p->id; ?>" <?php echo (!empty($filters['courier_partner_id']) && $filters['courier_partner_id'] == $p->id) ? 'selected' : ''; ?>>
                   <?php echo htmlspecialchars($p->partner_name); ?>
@@ -260,7 +260,12 @@ $(function () {
     $('.select2').select2({ dropdownAutoWidth: true });
   }
   if ($.fn.DataTable) {
-    $('#partnerRateFieldsTable').DataTable({ pageLength: 25 });
+    $('#partnerRateFieldsTable').DataTable({
+      pageLength: 25,
+      language: {
+        emptyTable: '<?php echo (empty($filters['destination_country_id']) || empty($filters['courier_partner_id'])) ? "Please select both a Destination Country and Courier Partner to load rules." : "No rate field rules found for the selected country and partner."; ?>'
+      }
+    });
   }
 
   $('#partnerRateFieldsTable').on('click', '.btn-edit-prf', function () {

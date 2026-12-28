@@ -3302,7 +3302,9 @@ class Masters extends CI_Controller {
         $data['countries']        = $this->Master_model->get_countries();
         $data['courier_partners'] = $this->Master_model->get_courier_partners();
         $data['service_types']    = $this->Master_model->get_service_types();
-        $data['rules']            = $this->Master_model->get_partner_rate_fields($filters);
+        $data['rules']            = (!empty($filters['destination_country_id']) && !empty($filters['courier_partner_id']))
+            ? $this->Master_model->get_partner_rate_fields($filters)
+            : array();
         $data['filters']          = $filters;
         $data['view_path']        = 'masters/partner_rate_fields_list';
 
