@@ -1001,10 +1001,42 @@
     }
   });
 
-  function updatePartnerRateFieldsVisibility() {
-    var partnerId = $('#calc_partner').val();
-    var showShrt = false, showZone = false, showState = false;
+  function applyPartnerRateFlagsUI(showShrt, showZone, showState) {
+    $('#wrap_calc_shrt_code').toggle(!!showShrt);
+    if (!showShrt) $('#calc_shrt_code').val('');
 
+    $('#wrap_calc_zone').toggle(!!showZone);
+    if (!showZone) $('#calc_zone').val('');
+
+    $('#wrap_calc_state').toggle(!!showState);
+    if (!showState) $('#calc_state').val('');
+
+    if (showShrt || showZone || showState) {
+      $('#calc_partner_rate_fields').show();
+    } else {
+      $('#calc_partner_rate_fields').hide();
+    }
+  }
+
+  function updatePartnerRateFieldsVisibility() {
+    var countryId   = $('#calc_country').val() || '';
+    var partnerId   = $('#calc_partner').val() || '';
+    var serviceType = $('#calc_service').val() || '';
+
+    if (partnerId && partnerId !== '0' && countryId) {
+      $.getJSON('<?php echo site_url('dashboard/rate-field-flags'); ?>', {
+        country_id: countryId,
+        partner_id: partnerId,
+        service_type: serviceType
+      }, function(res) {
+        if (res && res.status === 'success' && res.flags) {
+          applyPartnerRateFlagsUI(res.flags.shrt_code == 1, res.flags.zone == 1, res.flags.state == 1);
+        }
+      });
+      return;
+    }
+
+    var showShrt = false, showZone = false, showState = false;
     if (!partnerId || partnerId === '0') {
       $('#calc_partner option').each(function() {
         if ($(this).val() && $(this).val() !== '0') {
@@ -1019,29 +1051,15 @@
       showZone = ($opt.attr('data-zone') == '1');
       showState = ($opt.attr('data-state') == '1');
     }
-
-    $('#wrap_calc_shrt_code').toggle(showShrt);
-    if (!showShrt) $('#calc_shrt_code').val('');
-
-    $('#wrap_calc_zone').toggle(showZone);
-    if (!showZone) $('#calc_zone').val('');
-
-    $('#wrap_calc_state').toggle(showState);
-    if (!showState) $('#calc_state').val('');
-
-    if (showShrt || showZone || showState) {
-      $('#calc_partner_rate_fields').show();
-    } else {
-      $('#calc_partner_rate_fields').hide();
-    }
+    applyPartnerRateFlagsUI(showShrt, showZone, showState);
   }
 
   // Bind Select2 to modal when modal opens
   $(document).ready(function() {
     updatePartnerRateFieldsVisibility();
-    $('#calc_partner').on('change', function() {
+    $('#calc_partner, #calc_country, #calc_service').on('change', function() {
       updatePartnerRateFieldsVisibility();
-      checkLiveBoxAllowance();
+      if (this.id === 'calc_partner') checkLiveBoxAllowance();
     });
     $('#calc_dest_country, #calc_service, #calc_state').on('change input', function() {
       checkLiveBoxAllowance();

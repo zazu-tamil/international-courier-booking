@@ -632,6 +632,30 @@ class Dashboard extends CI_Controller {
             ->set_content_type('application/json')
             ->set_output(json_encode($payload));
     }
+
+    /**
+     * AJAX endpoint to resolve effective partner rate field flags by Country + Partner + Service Type
+     */
+    public function rate_field_flags_ajax() {
+        if ($this->session->userdata('role_id') != 1) {
+            $this->output->set_status_header(403)->set_content_type('application/json')
+                 ->set_output(json_encode(array('status' => 'error', 'message' => 'Access Denied.')));
+            return;
+        }
+
+        $country_id   = intval($this->input->get_post('country_id'));
+        $partner_id   = intval($this->input->get_post('partner_id'));
+        $service_type = trim((string)$this->input->get_post('service_type'));
+
+        $flags = $this->Master_model->get_effective_rate_field_flags($country_id, $partner_id, $service_type);
+
+        $this->output
+            ->set_content_type('application/json')
+            ->set_output(json_encode(array(
+                'status' => 'success',
+                'flags'  => $flags
+            )));
+    }
 }
 
 

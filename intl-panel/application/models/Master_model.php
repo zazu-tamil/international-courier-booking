@@ -3390,4 +3390,270 @@ class Master_model extends CI_Model {
         }
         return $res;
     }
+
+    // =========================================================================
+    // PARTNER-SPECIFIC RATE FIELDS (COUNTRY + PARTNER + SERVICE TYPE)
+    // Stores comma-separated rate_fields (shrt_code,zone,postal_code,state,city)
+    // =========================================================================
+
+    public function ensure_partner_rate_fields_schema() {
+        static $checked = FALSE;
+        if ($checked) {
+            return;
+        }
+        $checked = TRUE;
+
+        if (!$this->db->table_exists('partner_rate_fields')) {
+            $this->db->query("
+                CREATE TABLE IF NOT EXISTS `partner_rate_fields` (
+                  `id` INT(11) NOT NULL AUTO_INCREMENT,
+                  `destination_country_id` INT(11) NOT NULL,
+                  `courier_partner_id` INT(11) NOT NULL,
+                  `service_type` TEXT NULL DEFAULT NULL,
+                  `rate_fields` VARCHAR(255) NULL DEFAULT NULL,
+                  `status` ENUM('Active','Inactive') NOT NULL DEFAULT 'Active',
+                  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                  `deleted_at` DATETIME NULL DEFAULT NULL,
+                  PRIMARY KEY (`id`),
+                  KEY `idx_prf_lookup` (`destination_country_id`, `courier_partner_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+        } else {
+            $col = $this->db->query("SHOW COLUMNS FROM `partner_rate_fields` LIKE 'service_type'")->row();
+            if ($col && stripos($col->Type, 'varchar') !== FALSE) {
+                $this->db->query("ALTER TABLE `partner_rate_fields` MODIFY COLUMN `service_type` TEXT NULL DEFAULT NULL");
+            }
+        }
+    }
+
+    public function normalize_service_types_csv($input) {
+        if (is_string($input)) {
+            $input = explode(',', $input);
+        }
+        if (!is_array($input)) {
+            return NULL;
+        }
+        $clean = array();
+        foreach ($input as $val) {
+            $v = trim((string)$val);
+            if ($v === '' || strcasecmp($v, 'All Services') === 0) {
+                return NULL;
+            }
+            if (!in_array($v, $clean, TRUE)) {
+                $clean[] = $v;
+            }
+        }
+        return !empty($clean) ? implode(',', $clean) : NULL;
+    }
+
+    public function normalize_rate_fields_csv($input) {
+        $allowed = array('shrt_code', 'zone', 'postal_code', 'state', 'city');
+        if (is_string($input)) {
+            $input = explode(',', $input);
+        }
+        if (!is_array($input)) {
+            return NULL;
+        }
+        $clean = array();
+        foreach ($input as $val) {
+            $v = strtolower(trim((string)$val));
+            if (in_array($v, $allowed, TRUE) && !in_array($v, $clean, TRUE)) {
+                $clean[] = $v;
+            }
+        }
+        return !empty($clean) ? implode(',', $clean) : NULL;
+    }
+
+    public function parse_rate_fields_csv($csv) {
+        $flags = array(
+            'shrt_code'   => 0,
+            'zone'        => 0,
+            'postal_code' => 0,
+            'state'       => 0,
+            'city'        => 0
+        );
+        if (!empty($csv)) {
+            foreach (explode(',', (string)$csv) as $item) {
+                $k = strtolower(trim($item));
+                if (array_key_exists($k, $flags)) {
+                    $flags[$k] = 1;
+                }
+            }
+        }
+        return $flags;
+    }
+
+    public function get_partner_rate_fields($filters = array(), $id = NULL) {
+        $this->ensure_partner_rate_fields_schema();
+
+        $this->db->select('prf.*, c.country_name, c.country_code, p.partner_name');
+        $this->db->from('partner_rate_fields prf');
+        $this->db->join('countries c', 'c.id = prf.destination_country_id', 'left');
+        $this->db->join('courier_partners p', 'p.id = prf.courier_partner_id', 'left');
+        $this->db->where('prf.deleted_at IS NULL');
+
+        if ($id) {
+            $this->db->where('prf.id', intval($id));
+            $q = $this->db->get();
+            return ($q && $q->num_rows() > 0) ? $q->row() : NULL;
+        }
+
+        if (!empty($filters['destination_country_id'])) {
+            $this->db->where('prf.destination_country_id', intval($filters['destination_country_id']));
+        }
+        if (!empty($filters['courier_partner_id'])) {
+            $this->db->where('prf.courier_partner_id', intval($filters['courier_partner_id']));
+        }
+        if (!empty($filters['service_type'])) {
+            $st_esc = $this->db->escape_str(trim($filters['service_type']));
+            $this->db->where("(prf.service_type IS NULL OR prf.service_type = '' OR FIND_IN_SET('{$st_esc}', prf.service_type) > 0)", NULL, FALSE);
+        }
+        if (!empty($filters['status'])) {
+            $this->db->where('prf.status', $filters['status']);
+        }
+
+        $this->db->order_by('c.country_name', 'ASC');
+        $this->db->order_by('p.partner_name', 'ASC');
+        $this->db->order_by('prf.service_type', 'ASC');
+        $q = $this->db->get();
+        return $q ? $q->result() : array();
+    }
+
+    public function save_partner_rate_field($data, $id = NULL) {
+        $this->ensure_partner_rate_fields_schema();
+
+        $country_id   = intval($data['destination_country_id'] ?? 0);
+        $partner_id   = intval($data['courier_partner_id'] ?? 0);
+        $service_type = $this->normalize_service_types_csv($data['service_type'] ?? array());
+        $rate_fields_csv = $this->normalize_rate_fields_csv($data['rate_fields'] ?? array());
+        $status = (!empty($data['status']) && in_array($data['status'], array('Active', 'Inactive'))) ? $data['status'] : 'Active';
+
+        // Check duplicate rule for same country + partner + service_type
+        $this->db->where('destination_country_id', $country_id);
+        $this->db->where('courier_partner_id', $partner_id);
+        $this->db->where('deleted_at IS NULL');
+        if ($service_type !== NULL) {
+            $this->db->where('service_type', $service_type);
+        } else {
+            $this->db->where("(service_type IS NULL OR service_type = '')", NULL, FALSE);
+        }
+        if ($id) {
+            $this->db->where('id !=', intval($id));
+        }
+        $dup = $this->db->get('partner_rate_fields')->row();
+        if ($dup) {
+            return 'DUPLICATE';
+        }
+
+        $payload = array(
+            'destination_country_id' => $country_id,
+            'courier_partner_id'     => $partner_id,
+            'service_type'           => $service_type,
+            'rate_fields'            => $rate_fields_csv,
+            'status'                 => $status,
+            'updated_at'             => date('Y-m-d H:i:s')
+        );
+
+        if ($id) {
+            $this->db->where('id', intval($id));
+            $res = $this->db->update('partner_rate_fields', $payload);
+            if ($res && isset($this->Audit_model)) {
+                $this->Audit_model->log_activity('Update Partner Rate Fields', 'Rule ID: ' . $id . ', Fields: ' . ($rate_fields_csv ?: 'None'));
+            }
+            return $res;
+        }
+
+        $payload['created_at'] = date('Y-m-d H:i:s');
+        $res = $this->db->insert('partner_rate_fields', $payload);
+        if ($res && isset($this->Audit_model)) {
+            $this->Audit_model->log_activity('Add Partner Rate Fields', 'Country ID: ' . $country_id . ', Partner ID: ' . $partner_id . ', Fields: ' . ($rate_fields_csv ?: 'None'));
+        }
+        return $res;
+    }
+
+    public function delete_partner_rate_field($id) {
+        $this->ensure_partner_rate_fields_schema();
+        $this->db->where('id', intval($id));
+        $res = $this->db->update('partner_rate_fields', array(
+            'deleted_at' => date('Y-m-d H:i:s'),
+            'status'     => 'Inactive'
+        ));
+        if ($res && isset($this->Audit_model)) {
+            $this->Audit_model->log_activity('Delete Partner Rate Fields', 'Rule ID: ' . $id);
+        }
+        return $res;
+    }
+
+    public function toggle_partner_rate_field_status($id) {
+        $this->ensure_partner_rate_fields_schema();
+        $row = $this->get_partner_rate_fields(array(), $id);
+        if (!$row) {
+            return FALSE;
+        }
+        $new_status = ($row->status === 'Active') ? 'Inactive' : 'Active';
+        $this->db->where('id', intval($id))->update('partner_rate_fields', array(
+            'status'     => $new_status,
+            'updated_at' => date('Y-m-d H:i:s')
+        ));
+        return $new_status;
+    }
+
+    /**
+     * Resolve effective rate field flags by (country_id, partner_id, service_type)
+     * Priority:
+     *   1. partner_rate_fields exact match (country + partner + service_type)
+     *   2. partner_rate_fields wildcard (country + partner + All Services/NULL)
+     *   3. courier_partners default flags
+     */
+    public function get_effective_rate_field_flags($country_id, $partner_id, $service_type = '') {
+        $this->ensure_partner_rate_fields_schema();
+        $this->ensure_partners_schema();
+
+        $country_id   = intval($country_id);
+        $partner_id   = intval($partner_id);
+        $service_type = trim((string)$service_type);
+
+        if ($country_id > 0 && $partner_id > 0) {
+            if ($service_type !== '' && strcasecmp($service_type, 'All Services') !== 0) {
+                $st_esc = $this->db->escape_str($service_type);
+                $exact = $this->db->where('destination_country_id', $country_id)
+                                  ->where('courier_partner_id', $partner_id)
+                                  ->where("FIND_IN_SET('{$st_esc}', service_type) >", 0)
+                                  ->where('status', 'Active')
+                                  ->where('deleted_at IS NULL')
+                                  ->get('partner_rate_fields')->row();
+                if ($exact) {
+                    return $this->parse_rate_fields_csv($exact->rate_fields);
+                }
+            }
+
+            $wildcard = $this->db->where('destination_country_id', $country_id)
+                                 ->where('courier_partner_id', $partner_id)
+                                 ->where("(service_type IS NULL OR service_type = '')", NULL, FALSE)
+                                 ->where('status', 'Active')
+                                 ->where('deleted_at IS NULL')
+                                 ->get('partner_rate_fields')->row();
+            if ($wildcard) {
+                return $this->parse_rate_fields_csv($wildcard->rate_fields);
+            }
+        }
+
+        if ($partner_id > 0) {
+            $p = $this->db->select('shrt_code, zone, postal_code, state, city')
+                          ->where('id', $partner_id)
+                          ->get('courier_partners')->row();
+            if ($p) {
+                return array(
+                    'shrt_code'   => !empty($p->shrt_code) ? 1 : 0,
+                    'zone'        => !empty($p->zone) ? 1 : 0,
+                    'postal_code' => !empty($p->postal_code) ? 1 : 0,
+                    'state'       => !empty($p->state) ? 1 : 0,
+                    'city'        => !empty($p->city) ? 1 : 0
+                );
+            }
+        }
+
+        return array('shrt_code' => 0, 'zone' => 0, 'postal_code' => 0, 'state' => 0, 'city' => 0);
+    }
 }

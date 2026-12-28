@@ -3285,5 +3285,96 @@ class Masters extends CI_Controller {
         }
         redirect('partner-advisories');
     }
+
+    // =========================================================================
+    // PARTNER-SPECIFIC RATE FIELDS (COUNTRY + PARTNER + SERVICE TYPE)
+    // =========================================================================
+
+    public function partner_rate_fields() {
+        $filters = array(
+            'destination_country_id' => $this->input->post_get('dest_country'),
+            'courier_partner_id'     => $this->input->post_get('partner'),
+            'service_type'           => $this->input->post_get('service_type'),
+            'status'                 => $this->input->post_get('status')
+        );
+
+        $data['page_title']       = 'Partner-Specific Rate Fields';
+        $data['countries']        = $this->Master_model->get_countries();
+        $data['courier_partners'] = $this->Master_model->get_courier_partners();
+        $data['service_types']    = $this->Master_model->get_service_types();
+        $data['rules']            = $this->Master_model->get_partner_rate_fields($filters);
+        $data['filters']          = $filters;
+        $data['view_path']        = 'masters/partner_rate_fields_list';
+
+        $this->load->view('templates/dashboard_layout', $data);
+    }
+
+    public function add_partner_rate_field() {
+        $this->form_validation->set_rules('destination_country_id', 'Destination Country', 'required|numeric');
+        $this->form_validation->set_rules('courier_partner_id', 'Courier Partner', 'required|numeric');
+
+        if ($this->form_validation->run() === FALSE) {
+            $this->session->set_flashdata('error', validation_errors('<div>', '</div>'));
+        } else {
+            $post = $this->input->post(NULL, TRUE);
+            $res = $this->Master_model->save_partner_rate_field($post);
+            if ($res === 'DUPLICATE') {
+                $this->session->set_flashdata('error', 'A rate field rule already exists for this Country, Courier Partner, and Service Type.');
+            } elseif ($res) {
+                $this->session->set_flashdata('success', 'Partner rate field rule added successfully.');
+            } else {
+                $this->session->set_flashdata('error', 'Failed to save partner rate field rule.');
+            }
+        }
+        redirect('partner-rate-fields');
+    }
+
+    public function edit_partner_rate_field($id = NULL) {
+        if (!$id) {
+            $id = intval($this->input->post('id'));
+        }
+        $this->form_validation->set_rules('destination_country_id', 'Destination Country', 'required|numeric');
+        $this->form_validation->set_rules('courier_partner_id', 'Courier Partner', 'required|numeric');
+
+        if ($this->form_validation->run() === FALSE) {
+            $this->session->set_flashdata('error', validation_errors('<div>', '</div>'));
+        } else {
+            $post = $this->input->post(NULL, TRUE);
+            $res = $this->Master_model->save_partner_rate_field($post, $id);
+            if ($res === 'DUPLICATE') {
+                $this->session->set_flashdata('error', 'Another rule already exists for this Country, Courier Partner, and Service Type.');
+            } elseif ($res) {
+                $this->session->set_flashdata('success', 'Partner rate field rule updated successfully.');
+            } else {
+                $this->session->set_flashdata('error', 'Failed to update partner rate field rule.');
+            }
+        }
+        redirect('partner-rate-fields');
+    }
+
+    public function get_partner_rate_field_json($id) {
+        $row = $this->Master_model->get_partner_rate_fields(array(), intval($id));
+        if (!$row) {
+            $this->output->set_content_type('application/json')->set_output(json_encode(array('status' => 'error', 'message' => 'Rule not found.')));
+            return;
+        }
+        $this->output->set_content_type('application/json')->set_output(json_encode(array('status' => 'success', 'data' => $row)));
+    }
+
+    public function delete_partner_rate_field($id) {
+        $this->Master_model->delete_partner_rate_field(intval($id));
+        $this->session->set_flashdata('success', 'Partner rate field rule deleted.');
+        redirect('partner-rate-fields');
+    }
+
+    public function toggle_partner_rate_field_status($id) {
+        $new_status = $this->Master_model->toggle_partner_rate_field_status(intval($id));
+        if ($new_status) {
+            $this->session->set_flashdata('success', "Rule status updated to {$new_status}.");
+        } else {
+            $this->session->set_flashdata('error', 'Failed to update rule status.');
+        }
+        redirect('partner-rate-fields');
+    }
 }
 

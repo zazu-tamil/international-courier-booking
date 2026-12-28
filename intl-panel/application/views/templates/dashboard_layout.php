@@ -235,7 +235,7 @@
             <?php endif; ?>
 
             <?php if ($this->session->userdata('role_id') == 1): // Only Super Admin ?>
-            <li class="treeview <?php echo in_array($this->uri->segment(1), array('branches', 'franchises', 'countries', 'geo-locations', 'partners', 'rates', 'oda-charges', 'terms', 'movement-stages', 'service-types', 'document-types', 'restricted-items', 'partner-advisories', 'charge-types', 'app-settings', 'notification-logs', 'roles')) ? 'active menu-open' : ''; ?>">
+            <li class="treeview <?php echo in_array($this->uri->segment(1), array('branches', 'franchises', 'countries', 'geo-locations', 'partners', 'partner-rate-fields', 'rates', 'oda-charges', 'terms', 'movement-stages', 'service-types', 'document-types', 'restricted-items', 'partner-advisories', 'charge-types', 'app-settings', 'notification-logs', 'roles')) ? 'active menu-open' : ''; ?>">
               <a href="#"><i class="fa fa-gears"></i> <span>Master Settings</span>
                 <span class="pull-right-container"><i class="fa fa-angle-left pull-right"></i></span>
               </a>
@@ -246,6 +246,7 @@
                 <li class="<?php echo ($this->uri->segment(1) == 'countries') ? 'active' : ''; ?>"><a href="<?php echo site_url('countries'); ?>"><i class="fa fa-circle-o"></i> Countries</a></li>
                 <li class="<?php echo ($this->uri->segment(1) == 'geo-locations') ? 'active' : ''; ?>"><a href="<?php echo site_url('geo-locations'); ?>"><i class="fa fa-map-marker"></i> Geo Locations</a></li>
                 <li class="<?php echo ($this->uri->segment(1) == 'partners') ? 'active' : ''; ?>"><a href="<?php echo site_url('partners'); ?>"><i class="fa fa-circle-o"></i> Courier Partners</a></li>
+                <li class="<?php echo ($this->uri->segment(1) == 'partner-rate-fields') ? 'active' : ''; ?>"><a href="<?php echo site_url('partner-rate-fields'); ?>"><i class="fa fa-sliders"></i> Partner Rate Fields</a></li>
                 <li class="<?php echo ($this->uri->segment(1) == 'rates') ? 'active' : ''; ?>"><a href="<?php echo site_url('rates'); ?>"><i class="fa fa-calculator"></i> Shipping Rates Matrix v2</a></li>
                 <li class="<?php echo ($this->uri->segment(1) == 'oda-charges') ? 'active' : ''; ?>"><a href="<?php echo site_url('oda-charges'); ?>"><i class="fa fa-map-pin"></i> ODA Charges Master</a></li>
                 <li class="<?php echo ($this->uri->segment(1) == 'terms') ? 'active' : ''; ?>"><a href="<?php echo site_url('terms'); ?>"><i class="fa fa-circle-o"></i> Terms & Conditions</a></li>

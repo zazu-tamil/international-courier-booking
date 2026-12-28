@@ -24,6 +24,7 @@ $route['reports/audit-logs'] = 'reports/audit_logs';
 $route['dashboard/calculate-rate'] = 'dashboard/calculate_rate_ajax';
 $route['dashboard/oda-suggestions'] = 'dashboard/oda_suggestions_ajax';
 $route['dashboard/box-allowance'] = 'dashboard/box_allowance_ajax';
+$route['dashboard/rate-field-flags'] = 'dashboard/rate_field_flags_ajax';
 
 // Master Data Modules
 $route['branches'] = 'masters/branches';
@@ -86,6 +87,13 @@ $route['partner-advisories/edit/(:num)'] = 'masters/edit_partner_advisory/$1';
 $route['partner-advisories/get/(:num)'] = 'masters/get_partner_advisory_json/$1';
 $route['partner-advisories/delete/(:num)'] = 'masters/delete_partner_advisory/$1';
 $route['partner-advisories/toggle-status/(:num)'] = 'masters/toggle_partner_advisory_status/$1';
+
+$route['partner-rate-fields'] = 'masters/partner_rate_fields';
+$route['partner-rate-fields/add'] = 'masters/add_partner_rate_field';
+$route['partner-rate-fields/edit/(:num)'] = 'masters/edit_partner_rate_field/$1';
+$route['partner-rate-fields/get/(:num)'] = 'masters/get_partner_rate_field_json/$1';
+$route['partner-rate-fields/delete/(:num)'] = 'masters/delete_partner_rate_field/$1';
+$route['partner-rate-fields/toggle-status/(:num)'] = 'masters/toggle_partner_rate_field_status/$1';
 
 $route['charge-types'] = 'masters/charge_types';
 $route['charge-types/add'] = 'masters/add_charge_type';
