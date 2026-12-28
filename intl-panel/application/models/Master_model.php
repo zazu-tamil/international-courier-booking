@@ -2741,20 +2741,22 @@ class Master_model extends CI_Model {
         $grouped = array();
         foreach ($partner_groups as $pkey => $rates_list) {
             $sample = $rates_list[0];
+            $eff_flags = $this->get_effective_rate_field_flags($dest_id, $sample->courier_partner_id, $sample->service_type);
+
             $active_filters = array();
-            if (!empty($sample->partner_uses_shrt_code) && $shrt_code !== '') {
+            if (!empty($eff_flags['shrt_code']) && $shrt_code !== '') {
                 $active_filters['shrt_code'] = $shrt_code;
             }
-            if (!empty($sample->partner_uses_zone) && $zone !== '') {
+            if (!empty($eff_flags['zone']) && $zone !== '') {
                 $active_filters['zone'] = $zone;
             }
-            if (!empty($sample->partner_uses_postal_code) && $pincode !== '') {
+            if (!empty($eff_flags['postal_code']) && $pincode !== '') {
                 $active_filters['postal_code'] = $pincode;
             }
-            if (!empty($sample->partner_uses_state) && $state !== '') {
+            if (!empty($eff_flags['state']) && $state !== '') {
                 $active_filters['state'] = $state;
             }
-            if (!empty($sample->partner_uses_city) && $city !== '') {
+            if (!empty($eff_flags['city']) && $city !== '') {
                 $active_filters['city'] = $city;
             }
 
@@ -2798,11 +2800,11 @@ class Master_model extends CI_Model {
             // Sub-group winning slabs by enabled location fields so distinct zones/codes appear separately
             foreach ($rates_list as $r) {
                 $loc_parts = array();
-                if (!empty($r->partner_uses_shrt_code))   $loc_parts[] = strtolower(trim((string)($r->shrt_code ?? '')));
-                if (!empty($r->partner_uses_zone))        $loc_parts[] = strtolower(trim((string)($r->zone ?? '')));
-                if (!empty($r->partner_uses_postal_code)) $loc_parts[] = strtolower(trim((string)($r->postal_code ?? '')));
-                if (!empty($r->partner_uses_state))       $loc_parts[] = strtolower(trim((string)($r->state ?? '')));
-                if (!empty($r->partner_uses_city))        $loc_parts[] = strtolower(trim((string)($r->city ?? '')));
+                if (!empty($eff_flags['shrt_code']))   $loc_parts[] = strtolower(trim((string)($r->shrt_code ?? '')));
+                if (!empty($eff_flags['zone']))        $loc_parts[] = strtolower(trim((string)($r->zone ?? '')));
+                if (!empty($eff_flags['postal_code'])) $loc_parts[] = strtolower(trim((string)($r->postal_code ?? '')));
+                if (!empty($eff_flags['state']))       $loc_parts[] = strtolower(trim((string)($r->state ?? '')));
+                if (!empty($eff_flags['city']))        $loc_parts[] = strtolower(trim((string)($r->city ?? '')));
 
                 $sub_key = $pkey . '_' . implode('|', $loc_parts);
                 if (!isset($grouped[$sub_key])) {
@@ -3615,7 +3617,7 @@ class Master_model extends CI_Model {
         $service_type = trim((string)$service_type);
 
         if ($country_id > 0 && $partner_id > 0) {
-            if ($service_type !== '' && strcasecmp($service_type, 'All Services') !== 0) {
+            if ($service_type !== '' && strcasecmp($service_type, 'All') !== 0 && strcasecmp($service_type, 'All Services') !== 0) {
                 $st_esc = $this->db->escape_str($service_type);
                 $exact = $this->db->where('destination_country_id', $country_id)
                                   ->where('courier_partner_id', $partner_id)
@@ -3655,5 +3657,53 @@ class Master_model extends CI_Model {
         }
 
         return array('shrt_code' => 0, 'zone' => 0, 'postal_code' => 0, 'state' => 0, 'city' => 0);
+    }
+
+    /**
+     * Fetch distinct rate field options from shipping_rates_v2 for enabled partner rate fields
+     */
+    public function get_rate_field_options_for_calculator($country_id, $partner_id, $service_type = '') {
+        $flags = $this->get_effective_rate_field_flags($country_id, $partner_id, $service_type);
+        $options = array(
+            'shrt_code'   => array(),
+            'zone'        => array(),
+            'postal_code' => array(),
+            'state'       => array(),
+            'city'        => array()
+        );
+
+        $country_id   = intval($country_id);
+        $partner_id   = intval($partner_id);
+        $service_type = trim((string)$service_type);
+
+        if ($country_id <= 0 || $partner_id <= 0) {
+            return array('flags' => $flags, 'options' => $options);
+        }
+
+        foreach ($flags as $col => $enabled) {
+            if (empty($enabled)) {
+                continue;
+            }
+            $this->db->distinct();
+            $this->db->select($col);
+            $this->db->from('shipping_rates_v2');
+            $this->db->where('destination_country_id', $country_id);
+            $this->db->where('courier_partner_id', $partner_id);
+            $this->db->where('status', 'Active');
+            $this->db->where('deleted_at IS NULL');
+            if ($service_type !== '' && strcasecmp($service_type, 'All') !== 0 && strcasecmp($service_type, 'All Services') !== 0) {
+                $this->db->where('service_type', $service_type);
+            }
+            $this->db->where("{$col} IS NOT NULL", NULL, FALSE);
+            $this->db->where("TRIM({$col}) !=", '');
+            $this->db->order_by($col, 'ASC');
+            $this->db->limit(200);
+            $rows = $this->db->get()->result();
+            foreach ($rows as $r) {
+                $options[$col][] = trim((string)$r->$col);
+            }
+        }
+
+        return array('flags' => $flags, 'options' => $options);
     }
 }

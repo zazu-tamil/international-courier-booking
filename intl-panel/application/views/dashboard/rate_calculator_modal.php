@@ -216,20 +216,31 @@
                     </div>
                   </div>
 
-                  <!-- Partner-Specific Rate Fields (shrt_code, zone, state) -->
+                  <!-- Partner-Specific Rate Fields (shrt_code, zone, postal_code, state, city) -->
                   <div id="calc_partner_rate_fields" class="form-group" style="display: none; margin-bottom: 12px;">
                     <label style="font-weight: 600; font-size: 11px; color: #475569; text-transform: uppercase;">
-                      Partner Rate Filters <span class="text-muted" style="font-weight: normal; text-transform: none;">(Based on Partner Config)</span>
+                      Partner Rate Filters <span class="text-muted" style="font-weight: normal; text-transform: none;">(Based on Partner Rate Fields)</span>
                     </label>
                     <div class="row" style="margin: 0 -4px;">
                       <div class="col-xs-4 calc-pf-wrap" id="wrap_calc_shrt_code" style="padding: 0 4px; display: none; margin-bottom: 6px;">
-                        <input type="text" id="calc_shrt_code" class="form-control input-sm" placeholder="Short Code">
+                        <input type="text" id="calc_shrt_code" list="dl_calc_shrt_code" class="form-control input-sm" placeholder="Short Code" autocomplete="off">
+                        <datalist id="dl_calc_shrt_code"></datalist>
                       </div>
                       <div class="col-xs-4 calc-pf-wrap" id="wrap_calc_zone" style="padding: 0 4px; display: none; margin-bottom: 6px;">
-                        <input type="text" id="calc_zone" class="form-control input-sm" placeholder="Zone">
+                        <input type="text" id="calc_zone" list="dl_calc_zone" class="form-control input-sm" placeholder="Zone" autocomplete="off">
+                        <datalist id="dl_calc_zone"></datalist>
                       </div>
-                      <div class="col-xs-4 calc-pf-wrap" id="wrap_calc_state" style="padding: 0 4px; display: none; margin-bottom: 6px;">
-                        <input type="text" id="calc_state" class="form-control input-sm" placeholder="State">
+                      <div class="col-xs-4 calc-pf-wrap" id="wrap_calc_postal_code" style="padding: 0 4px; display: none; margin-bottom: 6px;">
+                        <input type="text" id="calc_rate_postal_code" list="dl_calc_postal_code" class="form-control input-sm" placeholder="Postal Code" autocomplete="off">
+                        <datalist id="dl_calc_postal_code"></datalist>
+                      </div>
+                      <div class="col-xs-6 calc-pf-wrap" id="wrap_calc_state" style="padding: 0 4px; display: none; margin-bottom: 6px;">
+                        <input type="text" id="calc_state" list="dl_calc_state" class="form-control input-sm" placeholder="State" autocomplete="off">
+                        <datalist id="dl_calc_state"></datalist>
+                      </div>
+                      <div class="col-xs-6 calc-pf-wrap" id="wrap_calc_city" style="padding: 0 4px; display: none; margin-bottom: 6px;">
+                        <input type="text" id="calc_rate_city" list="dl_calc_city" class="form-control input-sm" placeholder="City" autocomplete="off">
+                        <datalist id="dl_calc_city"></datalist>
                       </div>
                     </div>
                   </div>
@@ -668,8 +679,8 @@
     var partnerId = $('#calc_partner').val() || 0;
     var serviceType = $('#calc_service').val() || 'All';
     var transitMode = $('#calc_transit_mode').val() || 'All';
-    var pincode = $('#calc_pincode').val() || '';
-    var city = $('#calc_city').val() || '';
+    var pincode = $('#calc_rate_postal_code').val() || $('#calc_pincode').val() || '';
+    var city = $('#calc_rate_city').val() || $('#calc_city').val() || '';
     var shrtCode = $('#calc_shrt_code').val() || '';
     var zone = $('#calc_zone').val() || '';
     var state = $('#calc_state').val() || '';
@@ -1001,17 +1012,47 @@
     }
   });
 
-  function applyPartnerRateFlagsUI(showShrt, showZone, showState) {
-    $('#wrap_calc_shrt_code').toggle(!!showShrt);
+  function populateRateDatalist(dlId, items) {
+    var $dl = $('#' + dlId);
+    $dl.empty();
+    if (Array.isArray(items)) {
+      items.forEach(function(val) {
+        $('<option>').attr('value', val).appendTo($dl);
+      });
+    }
+  }
+
+  function applyPartnerRateFlagsUI(flags, options) {
+    flags   = flags || {};
+    options = options || {};
+
+    var showShrt   = !!flags.shrt_code;
+    var showZone   = !!flags.zone;
+    var showPostal = !!flags.postal_code;
+    var showState  = !!flags.state;
+    var showCity   = !!flags.city;
+
+    $('#wrap_calc_shrt_code').toggle(showShrt);
     if (!showShrt) $('#calc_shrt_code').val('');
+    populateRateDatalist('dl_calc_shrt_code', options.shrt_code);
 
-    $('#wrap_calc_zone').toggle(!!showZone);
+    $('#wrap_calc_zone').toggle(showZone);
     if (!showZone) $('#calc_zone').val('');
+    populateRateDatalist('dl_calc_zone', options.zone);
 
-    $('#wrap_calc_state').toggle(!!showState);
+    $('#wrap_calc_postal_code').toggle(showPostal);
+    if (!showPostal) $('#calc_rate_postal_code').val('');
+    populateRateDatalist('dl_calc_postal_code', options.postal_code);
+
+    $('#wrap_calc_state').toggle(showState);
     if (!showState) $('#calc_state').val('');
+    populateRateDatalist('dl_calc_state', options.state);
 
-    if (showShrt || showZone || showState) {
+    $('#wrap_calc_city').toggle(showCity);
+    if (!showCity) $('#calc_rate_city').val('');
+    populateRateDatalist('dl_calc_city', options.city);
+
+    if (showShrt || showZone || showPostal || showState || showCity) {
       $('#calc_partner_rate_fields').show();
     } else {
       $('#calc_partner_rate_fields').hide();
@@ -1019,7 +1060,7 @@
   }
 
   function updatePartnerRateFieldsVisibility() {
-    var countryId   = $('#calc_country').val() || '';
+    var countryId   = $('#calc_dest_country').val() || '';
     var partnerId   = $('#calc_partner').val() || '';
     var serviceType = $('#calc_service').val() || '';
 
@@ -1030,34 +1071,44 @@
         service_type: serviceType
       }, function(res) {
         if (res && res.status === 'success' && res.flags) {
-          applyPartnerRateFlagsUI(res.flags.shrt_code == 1, res.flags.zone == 1, res.flags.state == 1);
+          applyPartnerRateFlagsUI({
+            shrt_code:   res.flags.shrt_code == 1,
+            zone:        res.flags.zone == 1,
+            postal_code: res.flags.postal_code == 1,
+            state:       res.flags.state == 1,
+            city:        res.flags.city == 1
+          }, res.options || {});
         }
       });
       return;
     }
 
-    var showShrt = false, showZone = false, showState = false;
+    var flags = { shrt_code: false, zone: false, postal_code: false, state: false, city: false };
     if (!partnerId || partnerId === '0') {
       $('#calc_partner option').each(function() {
         if ($(this).val() && $(this).val() !== '0') {
-          if ($(this).attr('data-shrt_code') == '1') showShrt = true;
-          if ($(this).attr('data-zone') == '1') showZone = true;
-          if ($(this).attr('data-state') == '1') showState = true;
+          if ($(this).attr('data-shrt_code') == '1') flags.shrt_code = true;
+          if ($(this).attr('data-zone') == '1') flags.zone = true;
+          if ($(this).attr('data-postal_code') == '1') flags.postal_code = true;
+          if ($(this).attr('data-state') == '1') flags.state = true;
+          if ($(this).attr('data-city') == '1') flags.city = true;
         }
       });
     } else {
       var $opt = $('#calc_partner option:selected');
-      showShrt = ($opt.attr('data-shrt_code') == '1');
-      showZone = ($opt.attr('data-zone') == '1');
-      showState = ($opt.attr('data-state') == '1');
+      flags.shrt_code   = ($opt.attr('data-shrt_code') == '1');
+      flags.zone        = ($opt.attr('data-zone') == '1');
+      flags.postal_code = ($opt.attr('data-postal_code') == '1');
+      flags.state       = ($opt.attr('data-state') == '1');
+      flags.city        = ($opt.attr('data-city') == '1');
     }
-    applyPartnerRateFlagsUI(showShrt, showZone, showState);
+    applyPartnerRateFlagsUI(flags, {});
   }
 
   // Bind Select2 to modal when modal opens
   $(document).ready(function() {
     updatePartnerRateFieldsVisibility();
-    $('#calc_partner, #calc_country, #calc_service').on('change', function() {
+    $('#calc_partner, #calc_dest_country, #calc_service').on('change', function() {
       updatePartnerRateFieldsVisibility();
       if (this.id === 'calc_partner') checkLiveBoxAllowance();
     });

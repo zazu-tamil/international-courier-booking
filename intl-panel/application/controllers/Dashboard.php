@@ -647,13 +647,14 @@ class Dashboard extends CI_Controller {
         $partner_id   = intval($this->input->get_post('partner_id'));
         $service_type = trim((string)$this->input->get_post('service_type'));
 
-        $flags = $this->Master_model->get_effective_rate_field_flags($country_id, $partner_id, $service_type);
+        $res = $this->Master_model->get_rate_field_options_for_calculator($country_id, $partner_id, $service_type);
 
         $this->output
             ->set_content_type('application/json')
             ->set_output(json_encode(array(
-                'status' => 'success',
-                'flags'  => $flags
+                'status'  => 'success',
+                'flags'   => $res['flags'],
+                'options' => $res['options']
             )));
     }
 }

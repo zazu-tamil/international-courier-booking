@@ -15,8 +15,6 @@
               <th>Partner Name</th>
               <th>API Credentials payload</th>
               <th>Tracking URL Schema</th>
-              <th>Supported Service Types</th>
-              <th>Rate Fields</th>
               <th>Status</th>
               <th>Actions</th>
             </tr>
@@ -27,37 +25,6 @@
                 <td><strong><?php echo $p->partner_name; ?></strong></td>
                 <td><code style="font-size: 11px;"><?php echo htmlspecialchars($p->api_credentials); ?></code></td>
                 <td><a href="#" class="text-muted" style="font-size: 12px;"><?php echo $p->tracking_url; ?></a></td>
-                <td>
-                  <?php 
-                    $services = explode(',', $p->service_types);
-                    foreach($services as $srv):
-                  ?>
-                    <span class="label label-primary"><?php echo trim($srv); ?></span>
-                  <?php endforeach; ?>
-                </td>
-                <td>
-                  <?php
-                    $flag_labels = array(
-                      'shrt_code'   => 'shrt_code',
-                      'zone'        => 'zone',
-                      'postal_code' => 'postal_code',
-                      'state'       => 'state',
-                      'city'        => 'city'
-                    );
-                    $has_flags = false;
-                    foreach ($flag_labels as $fk => $fl):
-                      if (!empty($p->$fk)):
-                        $has_flags = true;
-                  ?>
-                    <span class="label label-info" style="display: inline-block; margin-bottom: 2px;"><?php echo $fl; ?></span>
-                  <?php
-                      endif;
-                    endforeach;
-                    if (!$has_flags):
-                  ?>
-                    <span class="text-muted">-</span>
-                  <?php endif; ?>
-                </td>
                 <td>
                   <span class="label <?php echo ($p->status == 'Active') ? 'label-success' : 'label-danger'; ?>">
                     <?php echo $p->status; ?>
@@ -111,11 +78,11 @@
             <label>Tracking URL Schema (AWB is appended to end)</label>
             <input type="url" name="tracking_url" class="form-control" placeholder="https://example.com/track?no=">
           </div>
-          <div class="form-group">
+          <div class="form-group" style="display: none;">
             <label>Service Types (Comma separated)</label>
             <input type="text" name="service_types" class="form-control" placeholder="Express, Economy, Standard" value="Express,Economy">
           </div>
-          <div class="form-group">
+          <div class="form-group" style="display: none;">
             <label style="display: block;">Rate Fields</label>
             <label class="checkbox-inline"><input type="checkbox" name="shrt_code" value="1"> shrt_code</label>
             <label class="checkbox-inline"><input type="checkbox" name="zone" value="1"> zone</label>
@@ -157,11 +124,11 @@
             <label>Tracking URL Schema</label>
             <input type="url" name="tracking_url" id="edit_url" class="form-control">
           </div>
-          <div class="form-group">
+          <div class="form-group" style="display: none;">
             <label>Service Types (Comma separated)</label>
             <input type="text" name="service_types" id="edit_services" class="form-control">
           </div>
-          <div class="form-group">
+          <div class="form-group" style="display: none;">
             <label style="display: block;">Rate Fields</label>
             <label class="checkbox-inline"><input type="checkbox" name="shrt_code" id="edit_shrt_code" value="1"> shrt_code</label>
             <label class="checkbox-inline"><input type="checkbox" name="zone" id="edit_zone" value="1"> zone</label>

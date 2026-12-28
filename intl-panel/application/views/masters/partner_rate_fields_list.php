@@ -256,8 +256,18 @@
 
 <script>
 $(function () {
+  if ($.fn.modal && $.fn.modal.Constructor) {
+    $.fn.modal.Constructor.prototype.enforceFocus = function() {};
+  }
   if ($.fn.select2) {
-    $('.select2').select2({ dropdownAutoWidth: true });
+    $('.select2').each(function () {
+      var $modal = $(this).closest('.modal');
+      var opts = { dropdownAutoWidth: true };
+      if ($modal.length) {
+        opts.dropdownParent = $modal;
+      }
+      $(this).select2(opts);
+    });
   }
   if ($.fn.DataTable) {
     $('#partnerRateFieldsTable').DataTable({
