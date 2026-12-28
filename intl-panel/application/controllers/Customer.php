@@ -54,7 +54,7 @@ class Customer extends CI_Controller {
             // File Uploads
             $config['upload_path'] = './assets/kyc_documents/';
             $config['allowed_types'] = 'gif|jpg|png|pdf|jpeg';
-            $config['max_size'] = 5120; // 5MB
+            $config['max_size'] = 10240; // 10MB
             
             if (!is_dir($config['upload_path'])) {
                 mkdir($config['upload_path'], 0777, TRUE);
@@ -189,7 +189,7 @@ class Customer extends CI_Controller {
             if (!empty($_FILES['proof_file']['name'])) {
                 $config['upload_path'] = './uploads/wallet_proofs/';
                 $config['allowed_types'] = 'jpg|jpeg|png|pdf';
-                $config['max_size'] = 5120; // 5MB
+                $config['max_size'] = 10240; // 10MB
                 $config['file_name'] = 'proof_' . $customer_id . '_' . time();
 
                 $this->load->library('upload', $config);
@@ -617,7 +617,7 @@ class Customer extends CI_Controller {
             // File Uploads
             $config['upload_path'] = './assets/kyc_documents/';
             $config['allowed_types'] = 'gif|jpg|png|pdf|jpeg';
-            $config['max_size'] = 5120; // 5MB
+            $config['max_size'] = 10240; // 10MB
             
             if (!is_dir($config['upload_path'])) {
                 mkdir($config['upload_path'], 0777, TRUE);

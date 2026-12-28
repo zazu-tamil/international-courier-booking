@@ -1101,8 +1101,26 @@ class Masters extends CI_Controller {
     }
 
     public function import_rates() {
+        @ini_set('memory_limit', '512M');
+        @set_time_limit(300);
+
+        if (empty($_FILES['excel_file']) && !empty($_SERVER['CONTENT_LENGTH'])) {
+            $this->session->set_flashdata('error', 'Uploaded file exceeds server post_max_size (' . ini_get('post_max_size') . '). Please increase upload_max_filesize / post_max_size or upload as .csv.');
+            redirect('rates');
+        }
+
         if (empty($_FILES['excel_file']['name'])) {
-            $this->session->set_flashdata('error', 'Please choose an Excel (.xls / .xlsx) file to upload.');
+            $this->session->set_flashdata('error', 'Please choose an Excel (.xls / .xlsx) or CSV file to upload.');
+            redirect('rates');
+        }
+
+        if (!empty($_FILES['excel_file']['error']) && $_FILES['excel_file']['error'] !== UPLOAD_ERR_OK) {
+            $err_code = $_FILES['excel_file']['error'];
+            if ($err_code === UPLOAD_ERR_INI_SIZE || $err_code === UPLOAD_ERR_FORM_SIZE) {
+                $this->session->set_flashdata('error', 'File exceeds server upload_max_filesize (' . ini_get('upload_max_filesize') . '). Please increase PHP upload_max_filesize or upload as .csv.');
+            } else {
+                $this->session->set_flashdata('error', 'File upload failed with error code: ' . $err_code);
+            }
             redirect('rates');
         }
 
@@ -1121,6 +1139,9 @@ class Masters extends CI_Controller {
             $file_path = $_FILES['excel_file']['tmp_name'];
             $inputFileType = PHPExcel_IOFactory::identify($file_path);
             $objReader = PHPExcel_IOFactory::createReader($inputFileType);
+            if (method_exists($objReader, 'setReadDataOnly')) {
+                $objReader->setReadDataOnly(true);
+            }
             $objPHPExcel = $objReader->load($file_path);
             $sheet = $objPHPExcel->getActiveSheet();
             $highestRow = $sheet->getHighestRow();
@@ -1630,7 +1651,7 @@ class Masters extends CI_Controller {
             if (!empty($_FILES['company_logo']['name'])) {
                 $config['upload_path'] = './assets/img/';
                 $config['allowed_types'] = 'gif|jpg|jpeg|png|svg';
-                $config['max_size'] = 2048; // 2MB max
+                $config['max_size'] = 10240; // 10MB max
                 $config['file_name'] = 'logo_' . time();
                 
                 if (!is_dir($config['upload_path'])) {

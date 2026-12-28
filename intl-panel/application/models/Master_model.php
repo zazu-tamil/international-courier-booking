@@ -866,6 +866,8 @@ class Master_model extends CI_Model {
         $skipped = 0;
         $errors = array();
 
+        $this->db->trans_start();
+
         foreach ($records as $index => $row) {
             $row_num = $index + 2; // Assuming row 1 is header
 
@@ -951,12 +953,10 @@ class Master_model extends CI_Model {
                 'city'        => $city
             );
             foreach ($rate_field_vals as $rf_col => $rf_val) {
-                if (!empty($p_flags[$rf_col])) {
-                    if ($rf_val !== '') {
-                        $this->db->where("LOWER(TRIM({$rf_col})) =", strtolower($rf_val));
-                    } else {
-                        $this->db->where("({$rf_col} IS NULL OR TRIM({$rf_col}) = '')", NULL, FALSE);
-                    }
+                if ($rf_val !== '') {
+                    $this->db->where("LOWER(TRIM({$rf_col})) =", strtolower($rf_val));
+                } elseif (!empty($p_flags[$rf_col])) {
+                    $this->db->where("({$rf_col} IS NULL OR TRIM({$rf_col}) = '')", NULL, FALSE);
                 }
             }
 
@@ -997,6 +997,8 @@ class Master_model extends CI_Model {
                 $inserted++;
             }
         }
+
+        $this->db->trans_complete();
 
         if (isset($this->Audit_model)) {
             $this->Audit_model->log_activity('Import Shipping Rates v2', "Inserted: $inserted, Updated: $updated, Skipped: $skipped");
