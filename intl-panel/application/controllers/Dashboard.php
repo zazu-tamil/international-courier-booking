@@ -668,6 +668,80 @@ class Dashboard extends CI_Controller {
                 'options' => $res['options']
             )));
     }
+
+    /**
+     * Innovative Super Admin Dashboard v2 (Hidden Data, Leakage, Yield & Risk Intelligence)
+     * Preview URL: /intl-panel/dashboard/super-admin-v2 (Role 1 Only)
+     */
+    public function super_admin_v2() {
+        if ($this->session->userdata('role_id') != 1) {
+            show_404();
+            return;
+        }
+
+        $this->load->model('Super_dashboard_v2_model');
+        $range     = $this->input->get('range') ?: 'month';
+        $from_date = trim((string)$this->input->get('from_date'));
+        $to_date   = trim((string)$this->input->get('to_date'));
+        if (!in_array($range, array('today', '7d', 'month', '6m', 'all', 'custom'))) {
+            $range = 'month';
+        }
+        if ($range === 'custom' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from_date) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to_date))) {
+            $range = 'month';
+        }
+
+        $data['page_title']       = 'Executive Intelligence Dashboard v2';
+        $data['active_range']     = $range;
+        $data['from_date']        = $from_date ?: date('Y-m-01');
+        $data['to_date']          = $to_date ?: date('Y-m-d');
+        $data['countries']        = $this->Master_model->get_countries();
+        $data['courier_partners'] = $this->Master_model->get_courier_partners();
+        $data['service_types']    = $this->Master_model->get_service_types();
+
+        $data['leakage']          = $this->Super_dashboard_v2_model->get_leakage_and_aging($range, $from_date, $to_date);
+        $data['yield']            = $this->Super_dashboard_v2_model->get_weight_and_yield_analytics($range, $from_date, $to_date);
+        $data['compliance']       = $this->Super_dashboard_v2_model->get_compliance_and_risk($range, $from_date, $to_date);
+        $data['network']          = $this->Super_dashboard_v2_model->get_master_gaps_and_network();
+        $data['payment_mix']      = $this->Super_dashboard_v2_model->get_payment_mode_mix($range, $from_date, $to_date);
+
+        $data['view_path']        = 'dashboard/super_admin_v2';
+        $this->load->view('templates/dashboard_layout', $data);
+    }
+
+    /**
+     * AJAX endpoint for Dashboard v2 timeframe switching
+     */
+    public function super_admin_v2_data() {
+        if ($this->session->userdata('role_id') != 1) {
+            $this->output->set_status_header(403)->set_content_type('application/json')
+                 ->set_output(json_encode(array('status' => 'error', 'message' => 'Access Denied')));
+            return;
+        }
+
+        $this->load->model('Super_dashboard_v2_model');
+        $range     = $this->input->get_post('range') ?: 'month';
+        $from_date = trim((string)$this->input->get_post('from_date'));
+        $to_date   = trim((string)$this->input->get_post('to_date'));
+        if (!in_array($range, array('today', '7d', 'month', '6m', 'all', 'custom'))) {
+            $range = 'month';
+        }
+        if ($range === 'custom' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from_date) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to_date))) {
+            $range = 'month';
+        }
+
+        $payload = array(
+            'status'      => 'success',
+            'range'       => $range,
+            'leakage'     => $this->Super_dashboard_v2_model->get_leakage_and_aging($range, $from_date, $to_date),
+            'yield'       => $this->Super_dashboard_v2_model->get_weight_and_yield_analytics($range, $from_date, $to_date),
+            'compliance'  => $this->Super_dashboard_v2_model->get_compliance_and_risk($range, $from_date, $to_date),
+            'payment_mix' => $this->Super_dashboard_v2_model->get_payment_mode_mix($range, $from_date, $to_date)
+        );
+
+        $this->output
+            ->set_content_type('application/json')
+            ->set_output(json_encode($payload));
+    }
 }
 
 

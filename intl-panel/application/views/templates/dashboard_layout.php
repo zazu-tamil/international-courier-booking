@@ -185,9 +185,17 @@
       <ul class="sidebar-menu" data-widget="tree">
         <li class="header">NAVIGATION</li>
         
-        <li class="<?php echo ($this->uri->segment(1) == 'dashboard') ? 'active' : ''; ?>">
+        <li class="<?php echo ($this->uri->segment(1) == 'dashboard' && $this->uri->segment(2) == '') ? 'active' : ''; ?>">
           <a href="<?php echo site_url('dashboard'); ?>"><i class="fa fa-dashboard"></i> <span>Dashboard</span></a>
         </li>
+        <?php if ($this->session->userdata('role_id') == 1): ?>
+        <li class="<?php echo ($this->uri->segment(1) == 'dashboard' && $this->uri->segment(2) == 'super-admin') ? 'active' : ''; ?>">
+          <a href="<?php echo site_url('dashboard/super-admin'); ?>"><i class="fa fa-compass"></i> <span>Command Center</span></a>
+        </li>
+        <li class="<?php echo ($this->uri->segment(1) == 'dashboard' && $this->uri->segment(2) == 'super-admin-v2') ? 'active' : ''; ?>">
+          <a href="<?php echo site_url('dashboard/super-admin-v2'); ?>"><i class="fa fa-diamond"></i> <span>Intelligence v2</span></a>
+        </li>
+        <?php endif; ?>
 
         <?php if ($this->session->userdata('role_id') != 4): // Staff Menu ?>
           
