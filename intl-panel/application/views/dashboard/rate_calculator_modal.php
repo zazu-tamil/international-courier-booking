@@ -166,9 +166,21 @@
                       <span style="font-size: 11px; font-weight: 600; color: #1e40af;">Chargeable Weight:</span>
                       <span id="live_chargeable_display" style="font-size: 13px; font-weight: 700; color: #1d4ed8;">0.500 KG</span>
                     </div>
-                    <!-- Live Box Allowance Warning -->
-                    <div id="live_box_allowance_alert" style="display: none; margin-top: 6px; background: #fef3c7; border: 1px solid #f59e0b; border-left: 4px solid #d97706; border-radius: 4px; padding: 6px 10px; font-size: 11px; color: #92400e;">
-                      <i class="fa fa-cubes text-warning"></i> <span id="live_box_allowance_text"></span>
+                    <!-- Live Box Allowance Warning & Multi-Box Individual Weight Entry -->
+                    <div id="live_box_allowance_alert" style="display: none; margin-top: 6px; background: #fef2f2; border: 1px solid #fca5a5; border-left: 4px solid #dc2626; border-radius: 4px; padding: 8px 10px; font-size: 11px; color: #991b1b;">
+                      <div style="font-weight: 700; margin-bottom: 2px;"><i class="fa fa-cubes"></i> Multiple Box Shipment</div>
+                      <span id="live_box_allowance_text"></span>
+                    </div>
+                    <div id="calc_multi_box_section" style="display: none; margin-top: 8px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 5px; padding: 8px 10px;">
+                      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                        <span style="font-size:11px; font-weight:700; color:#92400e;">Individual Box Weights (kg)</span>
+                        <button type="button" id="btnAddCalcBox" class="btn btn-xs btn-warning" style="font-weight:600;"><i class="fa fa-plus"></i> Add Box</button>
+                      </div>
+                      <div id="calc_box_weights_list"></div>
+                      <div style="font-size:10.5px; color:#78350f; margin-top:4px; display:flex; justify-content:space-between;">
+                        <span>Max/Box: <strong id="calc_box_limit_lbl">-</strong> kg</span>
+                        <span>Boxes Total: <strong id="calc_boxes_sum_lbl">0.000</strong> kg</span>
+                      </div>
                     </div>
                   </div>
 
@@ -505,11 +517,67 @@
   };
 
   var boxAllowanceTimer = null;
+  var currentBoxLimitKg = 0;
+
+  function updateCalcBoxesSummary() {
+    var sum = 0;
+    $('#calc_box_weights_list .calc-box-wt-input').each(function() {
+      var v = parseFloat($(this).val()) || 0;
+      sum += v;
+      if (currentBoxLimitKg > 0 && v > currentBoxLimitKg) {
+        $(this).css('border-color', '#dc2626');
+      } else {
+        $(this).css('border-color', '');
+      }
+    });
+    $('#calc_boxes_sum_lbl').text(sum.toFixed(3));
+  }
+
+  function addCalcBoxRow(val) {
+    var idx = $('#calc_box_weights_list .calc-box-row').length + 1;
+    var rowHtml = '<div class="calc-box-row" style="display:flex; align-items:center; gap:6px; margin-bottom:5px;">' +
+      '<span style="font-size:11px; width:48px; font-weight:600; color:#78350f;">Box ' + idx + '</span>' +
+      '<input type="number" step="0.001" min="0.001" class="form-control input-sm calc-box-wt-input" value="' + (val !== undefined ? val : '') + '" placeholder="kg" style="flex:1;">' +
+      '<button type="button" class="btn btn-xs btn-danger btn-remove-calc-box" title="Remove Box"><i class="fa fa-times"></i></button>' +
+      '</div>';
+    $('#calc_box_weights_list').append(rowHtml);
+    updateCalcBoxesSummary();
+  }
+
+  function reindexCalcBoxRows() {
+    $('#calc_box_weights_list .calc-box-row').each(function(i) {
+      $(this).find('span:first').text('Box ' + (i + 1));
+    });
+    updateCalcBoxesSummary();
+  }
+
+  function showMultiBoxUI(limitKg, alertMessage, suggestedBoxes) {
+    var prevLimit = currentBoxLimitKg;
+    currentBoxLimitKg = parseFloat(limitKg) || 0;
+    $('#live_box_allowance_text').text(alertMessage || '');
+    $('#live_box_allowance_alert').slideDown();
+    $('#calc_box_limit_lbl').text(currentBoxLimitKg);
+    $('#calc_multi_box_section').slideDown();
+
+    if ($('#calc_box_weights_list .calc-box-row').length === 0 || Math.abs(prevLimit - currentBoxLimitKg) > 0.0001) {
+      $('#calc_box_weights_list').empty();
+      if (Array.isArray(suggestedBoxes) && suggestedBoxes.length > 0) {
+        suggestedBoxes.forEach(function(bv) { addCalcBoxRow(bv); });
+      } else {
+        addCalcBoxRow(currentBoxLimitKg > 0 ? currentBoxLimitKg : '');
+        addCalcBoxRow('');
+      }
+    }
+  }
+
   function checkLiveBoxAllowance(chargeableWeight) {
     var countryId = $('#calc_dest_country').val();
     var partnerId = $('#calc_partner').val();
     if (!countryId || !partnerId || partnerId === '0') {
+      currentBoxLimitKg = 0;
       $('#live_box_allowance_alert').hide();
+      $('#calc_multi_box_section').hide();
+      $('#calc_box_weights_list').empty();
       return;
     }
     if (boxAllowanceTimer) clearTimeout(boxAllowanceTimer);
@@ -522,14 +590,23 @@
         weight: chargeableWeight || parseFloat($('#calc_actual_weight').val()) || 0.5
       }, function(res) {
         if (res && res.status === 'success' && res.box_allowance && res.box_allowance.exceeded) {
-          $('#live_box_allowance_text').html('<strong>Box Limit (' + res.box_allowance.limit_kg + ' kg/box):</strong> ' + escapeHtml(res.box_allowance.alert_message));
-          $('#live_box_allowance_alert').slideDown();
+          showMultiBoxUI(res.box_allowance.limit_kg, res.box_allowance.alert_message, res.box_allowance.suggested_boxes);
         } else {
+          currentBoxLimitKg = 0;
           $('#live_box_allowance_alert').hide();
+          $('#calc_multi_box_section').hide();
+          $('#calc_box_weights_list').empty();
         }
       });
     }, 250);
   }
+
+  $(document).on('click', '#btnAddCalcBox', function() { addCalcBoxRow(''); });
+  $(document).on('click', '.btn-remove-calc-box', function() {
+    $(this).closest('.calc-box-row').remove();
+    reindexCalcBoxRows();
+  });
+  $(document).on('input change', '.calc-box-wt-input', updateCalcBoxesSummary);
 
   window.setWeightPreset = function(val) {
     $('#calc_actual_weight').val(val);
@@ -546,6 +623,10 @@
     updatePartnerRateFieldsVisibility();
     $('#calc_state_initial').show();
     $('#calc_state_loading').hide();
+    $('#live_box_allowance_alert').hide();
+    $('#calc_multi_box_section').hide();
+    $('#calc_box_weights_list').empty();
+    currentBoxLimitKg = 0;
     $('#calc_state_results').hide();
     $('#calc_state_empty').hide();
     $('#calc_badge_count').hide();
@@ -686,8 +767,34 @@
     var zone = $('#calc_zone').val() || '';
     var state = $('#calc_state').val() || '';
 
+    var boxWeights = [];
+    if ($('#calc_multi_box_section').is(':visible')) {
+      var hasOverLimit = false;
+      $('#calc_box_weights_list .calc-box-wt-input').each(function() {
+        var bv = parseFloat($(this).val());
+        if (!isNaN(bv) && bv > 0) {
+          if (currentBoxLimitKg > 0 && bv > currentBoxLimitKg) {
+            hasOverLimit = true;
+          }
+          boxWeights.push(bv);
+        }
+      });
+      if (hasOverLimit) {
+        alert('Each individual box weight must not exceed ' + currentBoxLimitKg + ' kg.');
+        return;
+      }
+      if (boxWeights.length === 0) {
+        alert('Please enter individual box weights (each <= ' + currentBoxLimitKg + ' kg).');
+        return;
+      }
+    }
+
     $('#calc_state_initial').hide();
     $('#calc_state_empty').hide();
+    $('#live_box_allowance_alert').hide();
+    $('#calc_multi_box_section').hide();
+    $('#calc_box_weights_list').empty();
+    currentBoxLimitKg = 0;
     $('#calc_state_results').hide();
     $('#calc_state_loading').show();
     $('#btnRunCalc').prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Calculating...');
@@ -706,7 +813,8 @@
       city: city,
       shrt_code: shrtCode,
       zone: zone,
-      state: state
+      state: state,
+      box_weights: boxWeights
     };
     postData[csrfTokenName] = currentCsrfHash;
 
@@ -831,6 +939,23 @@
         ? '<div style="margin-top: 4px;"><span class="label label-danger" style="font-size: 10px;"><i class="fa fa-cubes"></i> ' + q.box_allowance.total_boxes + ' Boxes Needed (Max ' + q.box_allowance.limit_kg + ' kg/box: ' + escapeHtml(q.box_allowance.split_summary) + ')</span></div>'
         : '';
 
+      var boxBreakdownHtml = '';
+      if (q.box_breakdown && Array.isArray(q.box_breakdown.boxes)) {
+        boxBreakdownHtml += '<div style="margin-top:4px; padding:4px 6px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; font-size:10px;">';
+        q.box_breakdown.boxes.forEach(function(bx) {
+          boxBreakdownHtml += '<div>Box ' + bx.box_no + ' (' + bx.weight_kg + ' kg): <strong>₹' + parseFloat(bx.rate).toFixed(2) + '</strong></div>';
+        });
+        if (parseFloat(q.additional_awb_charges || 0) > 0) {
+          boxBreakdownHtml += '<div style="color:#b45309; border-top:1px dashed #cbd5e1; margin-top:2px; padding-top:2px;">Addl. AWB (' + q.box_breakdown.additional_boxes + ' × ₹' + parseFloat(q.box_breakdown.per_box_awb_charge).toFixed(2) + ' incl. GST): <strong>+₹' + parseFloat(q.additional_awb_charges).toFixed(2) + '</strong></div>';
+        }
+        boxBreakdownHtml += '</div>';
+      } else if (q.requires_box_weights && q.box_allowance) {
+        boxBreakdownHtml += '<div style="margin-top:4px; padding:5px 7px; background:#fef2f2; border:1px solid #fecaca; border-radius:4px; font-size:10px; color:#991b1b;">' +
+          '<strong><i class="fa fa-cubes"></i> Multiple Box Shipment:</strong> ' + escapeHtml(q.box_allowance.alert_message) +
+          ' <button type="button" class="btn btn-xs btn-danger btn-enter-box-weights" data-partner="' + q.partner_id + '" data-service="' + escapeHtml(q.service_type) + '" data-limit="' + q.box_allowance.limit_kg + '" data-msg="' + escapeHtml(q.box_allowance.alert_message) + '" style="margin-top:3px; display:block;">Enter Individual Box Weights</button>' +
+          '</div>';
+      }
+
       var cardHtml = 
         '<div class="box box-solid" style="margin-bottom: 0; border-radius: 8px; ' + cardBorder + ' box-shadow: 0 2px 6px rgba(0,0,0,0.04); transition: transform 0.2s;" onmouseover="this.style.transform=\'translateY(-2px)\'" onmouseout="this.style.transform=\'translateY(0)\'">' +
           '<div class="box-body" style="padding: 14px 18px;">' +
@@ -858,6 +983,7 @@
                 '<div>Shipping Charge: <strong style="color: #0f172a;">₹' + parseFloat(q.base_rate).toFixed(2) + '</strong>' + 
                   (q.is_extrapolated ? ' <small class="text-muted" style="font-size: 9px;">(Slab ext.)</small>' : '') + 
                 '</div>' +
+                boxBreakdownHtml +
                 (q.is_non_deliverable ? '<div class="text-danger" style="margin-top: 2px;"><strong><i class="fa fa-ban"></i> Non-Deliverable Location</strong></div>' : '') +
                 (q.is_oda ? '<div class="text-warning" style="margin-top: 2px;"><strong><i class="fa fa-exclamation-triangle"></i> ODA Charge: +₹' + parseFloat(q.oda_amount).toFixed(2) + '</strong>' + (q.oda_note ? '<br><small style="font-size: 10px; color: #b45309;">' + q.oda_note + '</small>' : '') + '</div>' : (!q.is_non_deliverable ? '<div style="color: #10b981; margin-top: 2px;"><small><i class="fa fa-check-circle"></i> Standard Delivery (No ODA)</small></div>' : '')) +
               '</div>' +
@@ -1158,7 +1284,27 @@
     updatePartnerRateFieldsVisibility(false);
     $('#calc_partner, #calc_dest_country, #calc_service').on('change', function() {
       updatePartnerRateFieldsVisibility(false);
-      if (this.id === 'calc_partner') checkLiveBoxAllowance();
+      checkLiveBoxAllowance();
+    });
+
+    $(document).on('click', '.btn-enter-box-weights', function() {
+      var pid = $(this).attr('data-partner');
+      var srv = $(this).attr('data-service');
+      var lim = parseFloat($(this).attr('data-limit')) || 0;
+      var msg = $(this).attr('data-msg') || '';
+      if (pid) $('#calc_partner').val(pid).trigger('change');
+      if (srv) $('#calc_service').val(srv);
+      var cw = parseFloat($('#calc_actual_weight').val()) || 0;
+      var suggested = [];
+      if (lim > 0 && cw > lim) {
+        var rem = cw;
+        while (rem > 0.0001) {
+          var part = rem > lim ? lim : Math.round(rem * 1000) / 1000;
+          suggested.push(part);
+          rem = Math.round((rem - part) * 1000) / 1000;
+        }
+      }
+      showMultiBoxUI(lim, msg, suggested);
     });
 
     // Cascade Postal Code / State / Zone -> City popup

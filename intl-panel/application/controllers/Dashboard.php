@@ -424,6 +424,10 @@ class Dashboard extends CI_Controller {
         $shrt_code     = trim($this->input->post('shrt_code'));
         $zone          = trim($this->input->post('zone'));
         $state         = trim($this->input->post('state'));
+        $box_weights   = $this->input->post('box_weights');
+        if (!is_array($box_weights)) {
+            $box_weights = array();
+        }
 
         if (!$dest_id) {
             $this->output
@@ -455,7 +459,8 @@ class Dashboard extends CI_Controller {
             $transit_mode,
             $shrt_code,
             $zone,
-            $state
+            $state,
+            $box_weights
         );
 
         if ($result['status'] === 'success') {

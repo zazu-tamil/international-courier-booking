@@ -2708,7 +2708,7 @@ class Master_model extends CI_Model {
     /**
      * Calculate International Rate Options for Dashboard Modal Calculator
      */
-    public function calculate_international_rate_options($dest_id, $weight, $shipment_type = 'Documents', $partner_id = 0, $service_type = 'All', $pincode = '', $city = '', $transit_mode = 'All', $shrt_code = '', $zone = '', $state = '') {
+    public function calculate_international_rate_options($dest_id, $weight, $shipment_type = 'Documents', $partner_id = 0, $service_type = 'All', $pincode = '', $city = '', $transit_mode = 'All', $shrt_code = '', $zone = '', $state = '', $box_weights = array()) {
         $this->ensure_rates_v2_schema();
         $this->ensure_partners_schema();
 
@@ -2857,35 +2857,88 @@ class Master_model extends CI_Model {
             $partner_name_curr = $rates_list[0]->partner_name;
             $service_type_curr = $rates_list[0]->service_type;
 
-            // Find smallest slab >= $weight
-            $matched_slab = NULL;
-            foreach ($rates_list as $slab) {
-                if (floatval($slab->weight) >= $weight) {
-                    $matched_slab = $slab;
-                    break;
+            $advisory = $this->get_advisory_for_calculator($dest_id, $partner_id_curr, $service_type_curr, $state);
+            $box_allowance = $this->compute_box_allowance($weight, $advisory);
+
+            $limit_kg = ($box_allowance && !empty($box_allowance['limit_kg'])) ? floatval($box_allowance['limit_kg']) : 0.0;
+            $addl_box_charge = ($advisory && isset($advisory->additional_box_awb_charge)) ? round(floatval($advisory->additional_box_awb_charge), 2) : 0.0;
+
+            // Ignore existing rate slabs exceeding the configured max weight limit
+            if ($limit_kg > 0) {
+                $rates_list = array_values(array_filter($rates_list, function($slab) use ($limit_kg) {
+                    return floatval($slab->weight) <= $limit_kg + 0.0001;
+                }));
+                if (empty($rates_list)) {
+                    continue;
                 }
             }
 
+            // Normalize optional individual box weights
+            $clean_boxes = array();
+            if (is_array($box_weights)) {
+                foreach ($box_weights as $bw) {
+                    if (is_numeric($bw) && floatval($bw) > 0) {
+                        $clean_boxes[] = round(floatval($bw), 3);
+                    }
+                }
+            }
+
+            $requires_box_weights = FALSE;
+            $box_breakdown = NULL;
+            $additional_awb_charges = 0.00;
             $base_rate = 0.00;
             $slab_weight = 0.00;
             $is_extrapolated = FALSE;
-            $applied_slab = $matched_slab;
+            $applied_slab = $rates_list[0];
 
-            if ($matched_slab) {
-                $base_rate = floatval($matched_slab->rate);
-                $slab_weight = floatval($matched_slab->weight);
-            } else {
-                // Weight exceeds max configured slab: take highest available slab and extrapolate proportionally
-                $max_slab = end($rates_list);
-                $applied_slab = $max_slab;
-                $slab_w = floatval($max_slab->weight);
-                $slab_r = floatval($max_slab->rate);
-                if ($slab_w > 0) {
-                    $per_kg = $slab_r / $slab_w;
-                    $base_rate = round($per_kg * $weight, 2);
-                    $slab_weight = $slab_w;
-                    $is_extrapolated = TRUE;
+            if ($limit_kg > 0 && ($weight > $limit_kg || count($clean_boxes) > 1)) {
+                $all_boxes_valid = !empty($clean_boxes);
+                foreach ($clean_boxes as $cbw) {
+                    if ($cbw > $limit_kg + 0.0001) {
+                        $all_boxes_valid = FALSE;
+                        break;
+                    }
                 }
+
+                if ($all_boxes_valid) {
+                    $box_items = array();
+                    foreach ($clean_boxes as $b_idx => $cbw) {
+                        $m_res = $this->match_slab_rate_for_single_weight($rates_list, $cbw);
+                        $base_rate += $m_res['rate'];
+                        if ($m_res['is_extrapolated']) $is_extrapolated = TRUE;
+                        $applied_slab = $m_res['slab'];
+                        $slab_weight += $m_res['slab_weight'];
+                        $box_items[] = array(
+                            'box_no'      => $b_idx + 1,
+                            'weight_kg'   => $cbw,
+                            'rate'        => $m_res['rate'],
+                            'slab_weight' => $m_res['slab_weight']
+                        );
+                    }
+                    $additional_boxes = max(0, count($clean_boxes) - 1);
+                    $additional_awb_charges = round($additional_boxes * $addl_box_charge, 2);
+                    $box_breakdown = array(
+                        'boxes'                  => $box_items,
+                        'total_boxes'            => count($clean_boxes),
+                        'additional_boxes'       => $additional_boxes,
+                        'per_box_awb_charge'     => $addl_box_charge,
+                        'additional_awb_charges' => $additional_awb_charges,
+                        'boxes_shipping_total'   => round($base_rate, 2)
+                    );
+                } else {
+                    $requires_box_weights = TRUE;
+                    $m_res = $this->match_slab_rate_for_single_weight($rates_list, $weight);
+                    $base_rate = $m_res['rate'];
+                    $slab_weight = $m_res['slab_weight'];
+                    $is_extrapolated = $m_res['is_extrapolated'];
+                    $applied_slab = $m_res['slab'];
+                }
+            } else {
+                $m_res = $this->match_slab_rate_for_single_weight($rates_list, $weight);
+                $base_rate = $m_res['rate'];
+                $slab_weight = $m_res['slab_weight'];
+                $is_extrapolated = $m_res['is_extrapolated'];
+                $applied_slab = $m_res['slab'];
             }
 
             // ODA Check if receiver pincode or city provided
@@ -2906,25 +2959,26 @@ class Master_model extends CI_Model {
                 }
             }
 
-            // Total is base shipping charges + ODA charge (if applicable)
-            $total = $base_rate + $oda_amount;
+            // Total is base shipping charges + additional box AWB charges + ODA charge
+            $total = $base_rate + $additional_awb_charges + $oda_amount;
 
-            $advisory = $this->get_advisory_for_calculator($dest_id, $partner_id_curr, $service_type_curr, $state);
-            $box_allowance = $this->compute_box_allowance($weight, $advisory);
             $ra_items = $this->get_restricted_and_allowed_for_calculator($dest_id, $partner_id_curr, isset($country->restricted_items) ? (string)$country->restricted_items : '');
 
             $quotes[] = array(
-                'partner_id'         => $partner_id_curr,
-                'partner_name'       => $partner_name_curr,
-                'service_type'       => $service_type_curr,
-                'base_rate'          => $base_rate,
-                'slab_weight'        => $slab_weight,
-                'is_extrapolated'    => $is_extrapolated,
-                'is_oda'             => $is_oda,
-                'oda_amount'         => $oda_amount,
-                'oda_note'           => $oda_note,
-                'is_non_deliverable' => $is_non_deliverable,
-                'total_charges'      => round($total, 2),
+                'partner_id'             => $partner_id_curr,
+                'partner_name'           => $partner_name_curr,
+                'service_type'           => $service_type_curr,
+                'base_rate'              => round($base_rate, 2),
+                'slab_weight'            => $slab_weight,
+                'is_extrapolated'        => $is_extrapolated,
+                'is_oda'                 => $is_oda,
+                'oda_amount'             => $oda_amount,
+                'oda_note'               => $oda_note,
+                'is_non_deliverable'     => $is_non_deliverable,
+                'additional_awb_charges' => $additional_awb_charges,
+                'requires_box_weights'   => $requires_box_weights,
+                'box_breakdown'          => $box_breakdown,
+                'total_charges'          => round($total, 2),
                 'transit_estimate'   => ($advisory && !empty($advisory->tat)) ? $advisory->tat : ((strtolower($service_type_curr) === 'express') ? '2 - 4 Business Days' : '5 - 8 Business Days'),
                 'shrt_code'          => ($applied_slab && !empty($applied_slab->shrt_code)) ? $applied_slab->shrt_code : '',
                 'zone'               => ($applied_slab && !empty($applied_slab->zone)) ? $applied_slab->zone : '',
@@ -3051,6 +3105,7 @@ class Master_model extends CI_Model {
               `service_type` VARCHAR(50) NULL DEFAULT NULL,
               `state` VARCHAR(100) NULL DEFAULT NULL,
               `max_box_weight_kg` DECIMAL(8,3) NULL DEFAULT NULL,
+              `additional_box_awb_charge` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
               `max_weight_per_box` VARCHAR(100) NULL DEFAULT NULL,
               `extra_charges` TEXT NULL DEFAULT NULL,
               `tat` VARCHAR(100) NULL DEFAULT NULL,
@@ -3067,9 +3122,10 @@ class Master_model extends CI_Model {
             $this->db->query($sql);
         } else {
             $adv_cols = array(
-                'service_type'      => "VARCHAR(50) NULL DEFAULT NULL AFTER `courier_partner_id`",
-                'state'             => "VARCHAR(100) NULL DEFAULT NULL AFTER `service_type`",
-                'max_box_weight_kg' => "DECIMAL(8,3) NULL DEFAULT NULL AFTER `state`"
+                'service_type'              => "VARCHAR(50) NULL DEFAULT NULL AFTER `courier_partner_id`",
+                'state'                     => "VARCHAR(100) NULL DEFAULT NULL AFTER `service_type`",
+                'max_box_weight_kg'         => "DECIMAL(8,3) NULL DEFAULT NULL AFTER `state`",
+                'additional_box_awb_charge' => "DECIMAL(10,2) NOT NULL DEFAULT 0.00 AFTER `max_box_weight_kg`"
             );
             foreach ($adv_cols as $col_name => $col_def) {
                 $c_check = $this->db->query("SHOW COLUMNS FROM `country_partner_advisories` LIKE '{$col_name}'");
@@ -3148,6 +3204,34 @@ class Master_model extends CI_Model {
         return $best_row;
     }
 
+    private function match_slab_rate_for_single_weight($rates_list, $weight) {
+        $matched_slab = NULL;
+        foreach ($rates_list as $slab) {
+            if (floatval($slab->weight) >= $weight) {
+                $matched_slab = $slab;
+                break;
+            }
+        }
+        if ($matched_slab) {
+            return array(
+                'slab'            => $matched_slab,
+                'rate'            => round(floatval($matched_slab->rate), 2),
+                'slab_weight'     => floatval($matched_slab->weight),
+                'is_extrapolated' => FALSE
+            );
+        }
+        $max_slab = end($rates_list);
+        $slab_w = floatval($max_slab->weight);
+        $slab_r = floatval($max_slab->rate);
+        $rate = ($slab_w > 0) ? round(($slab_r / $slab_w) * $weight, 2) : 0.00;
+        return array(
+            'slab'            => $max_slab,
+            'rate'            => $rate,
+            'slab_weight'     => $slab_w,
+            'is_extrapolated' => TRUE
+        );
+    }
+
     public function compute_box_allowance($weight, $advisory) {
         if (!$advisory) return NULL;
         $limit = 0.0;
@@ -3164,9 +3248,17 @@ class Master_model extends CI_Model {
         $full_boxes = (int) floor($weight / $limit);
         $remainder = round($weight - ($full_boxes * $limit), 3);
         $total_boxes = $exceeded ? ($full_boxes + ($remainder > 0 ? 1 : 0)) : 1;
+        $addl_charge = isset($advisory->additional_box_awb_charge) ? round(floatval($advisory->additional_box_awb_charge), 2) : 0.00;
 
         $split_parts = array();
+        $suggested_boxes = array();
         if ($exceeded) {
+            for ($bi = 0; $bi < $full_boxes; $bi++) {
+                $suggested_boxes[] = $limit;
+            }
+            if ($remainder > 0) {
+                $suggested_boxes[] = $remainder;
+            }
             if ($full_boxes > 0) {
                 $split_parts[] = $full_boxes . ' x ' . rtrim(rtrim(number_format($limit, 3, '.', ''), '0'), '.') . ' kg';
             }
@@ -3175,17 +3267,21 @@ class Master_model extends CI_Model {
             }
         }
         $split_summary = implode(' + ', $split_parts);
+        $limit_disp = rtrim(rtrim(number_format($limit, 3, '.', ''), '0'), '.');
+        $charge_disp = rtrim(rtrim(number_format($addl_charge, 2, '.', ''), '0'), '.');
         $alert_msg = $exceeded
-            ? "Maximum {$limit} kg/box allowed under one AWB. For {$weight} kg, pack into {$total_boxes} boxes ({$split_summary})."
-            : "Within single-box limit (Max {$limit} kg/box).";
+            ? "Maximum weight permitted per box is {$limit_disp} kg. Please enter the individual box weight to calculate the exact shipping charges." . ($addl_charge > 0 ? " An additional AWB charge of Rs.{$charge_disp} including GST applies for each additional box." : "")
+            : "Within single-box limit (Max {$limit_disp} kg/box).";
 
         return array(
-            'limit_kg'      => $limit,
-            'weight_kg'     => $weight,
-            'exceeded'      => $exceeded,
-            'total_boxes'   => $total_boxes,
-            'split_summary' => $split_summary,
-            'alert_message' => $alert_msg
+            'limit_kg'                  => $limit,
+            'weight_kg'                 => $weight,
+            'exceeded'                  => $exceeded,
+            'total_boxes'               => $total_boxes,
+            'split_summary'             => $split_summary,
+            'suggested_boxes'           => $suggested_boxes,
+            'additional_box_awb_charge' => $addl_charge,
+            'alert_message'             => $alert_msg
         );
     }
 
@@ -3203,8 +3299,9 @@ class Master_model extends CI_Model {
             'courier_partner_id'     => intval($data['courier_partner_id'] ?? 0),
             'service_type'           => (isset($data['service_type']) && trim($data['service_type']) !== '') ? trim($data['service_type']) : NULL,
             'state'                  => (isset($data['state']) && trim($data['state']) !== '') ? trim($data['state']) : NULL,
-            'max_box_weight_kg'      => $max_kg,
-            'max_weight_per_box'     => $max_label,
+            'max_box_weight_kg'         => $max_kg,
+            'additional_box_awb_charge' => (isset($data['additional_box_awb_charge']) && is_numeric($data['additional_box_awb_charge']) && floatval($data['additional_box_awb_charge']) >= 0) ? round(floatval($data['additional_box_awb_charge']), 2) : 0.00,
+            'max_weight_per_box'        => $max_label,
             'extra_charges'          => (isset($data['extra_charges']) && trim($data['extra_charges']) !== '') ? trim($data['extra_charges']) : NULL,
             'tat'                    => (isset($data['tat']) && trim($data['tat']) !== '') ? trim($data['tat']) : NULL,
             'notes'                  => (isset($data['notes']) && trim($data['notes']) !== '') ? trim($data['notes']) : NULL,
@@ -3233,8 +3330,9 @@ class Master_model extends CI_Model {
             'courier_partner_id'     => intval($data['courier_partner_id'] ?? 0),
             'service_type'           => (isset($data['service_type']) && trim($data['service_type']) !== '') ? trim($data['service_type']) : NULL,
             'state'                  => (isset($data['state']) && trim($data['state']) !== '') ? trim($data['state']) : NULL,
-            'max_box_weight_kg'      => $max_kg,
-            'max_weight_per_box'     => $max_label,
+            'max_box_weight_kg'         => $max_kg,
+            'additional_box_awb_charge' => (isset($data['additional_box_awb_charge']) && is_numeric($data['additional_box_awb_charge']) && floatval($data['additional_box_awb_charge']) >= 0) ? round(floatval($data['additional_box_awb_charge']), 2) : 0.00,
+            'max_weight_per_box'        => $max_label,
             'extra_charges'          => (isset($data['extra_charges']) && trim($data['extra_charges']) !== '') ? trim($data['extra_charges']) : NULL,
             'tat'                    => (isset($data['tat']) && trim($data['tat']) !== '') ? trim($data['tat']) : NULL,
             'notes'                  => (isset($data['notes']) && trim($data['notes']) !== '') ? trim($data['notes']) : NULL,

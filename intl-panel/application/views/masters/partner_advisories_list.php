@@ -55,7 +55,12 @@
                       echo !empty($scope_parts) ? implode(' ', $scope_parts) : '<span class="text-muted">All</span>';
                     ?>
                   </td>
-                  <td><?php echo !empty($a->max_weight_per_box) ? htmlspecialchars($a->max_weight_per_box) : (!empty($a->max_box_weight_kg) ? number_format($a->max_box_weight_kg, 2) . ' kg/box' : '<span class="text-muted">-</span>'); ?></td>
+                  <td>
+                    <?php echo !empty($a->max_weight_per_box) ? htmlspecialchars($a->max_weight_per_box) : (!empty($a->max_box_weight_kg) ? number_format($a->max_box_weight_kg, 2) . ' kg/box' : '<span class="text-muted">-</span>'); ?>
+                    <?php if (!empty($a->additional_box_awb_charge) && floatval($a->additional_box_awb_charge) > 0): ?>
+                      <br><small class="label label-warning" title="Additional AWB charge per extra box incl. GST">+₹<?php echo number_format($a->additional_box_awb_charge, 0); ?>/addl box</small>
+                    <?php endif; ?>
+                  </td>
                   <td style="max-width: 220px;"><?php echo !empty($a->extra_charges) ? strip_tags($a->extra_charges, '<p><br><b><strong><i><em><u><ul><ol><li><a><span>') : '<span class="text-muted">-</span>'; ?></td>
                   <td><?php echo !empty($a->tat) ? htmlspecialchars($a->tat) : '<span class="text-muted">-</span>'; ?></td>
                   <td>
@@ -154,15 +159,19 @@
   }
 </style>
 <div class="row">
-            <div class="col-md-4 form-group">
+            <div class="col-md-3 form-group">
               <label>Max Weight / Box (kg)</label>
-              <input type="number" step="0.001" min="0" name="max_box_weight_kg" class="form-control" placeholder="e.g. 22">
+              <input type="number" step="0.001" min="0" name="max_box_weight_kg" class="form-control" placeholder="e.g. 25">
             </div>
-            <div class="col-md-4 form-group">
+            <div class="col-md-3 form-group">
+              <label>Addl. Box AWB Fee (₹ incl. GST)</label>
+              <input type="number" step="0.01" min="0" name="additional_box_awb_charge" class="form-control" value="0" placeholder="e.g. 50">
+            </div>
+            <div class="col-md-3 form-group">
               <label>Display Label <small class="text-muted">(Optional)</small></label>
-              <input type="text" name="max_weight_per_box" class="form-control" placeholder="e.g. 22 kg / box">
+              <input type="text" name="max_weight_per_box" class="form-control" placeholder="e.g. 25 kg / box">
             </div>
-            <div class="col-md-4 form-group">
+            <div class="col-md-3 form-group">
               <label>TAT (Turnaround Time)</label>
               <input type="text" name="tat" class="form-control" placeholder="e.g. 3 - 5 Business Days">
             </div>
@@ -257,15 +266,19 @@
   }
 </style>
 <div class="row">
-            <div class="col-md-4 form-group">
+            <div class="col-md-3 form-group">
               <label>Max Weight / Box (kg)</label>
               <input type="number" step="0.001" min="0" name="max_box_weight_kg" id="edit_adv_max_kg" class="form-control">
             </div>
-            <div class="col-md-4 form-group">
+            <div class="col-md-3 form-group">
+              <label>Addl. Box AWB Fee (₹ incl. GST)</label>
+              <input type="number" step="0.01" min="0" name="additional_box_awb_charge" id="edit_adv_addl_charge" class="form-control" value="0">
+            </div>
+            <div class="col-md-3 form-group">
               <label>Display Label <small class="text-muted">(Optional)</small></label>
               <input type="text" name="max_weight_per_box" id="edit_adv_max_wt" class="form-control">
             </div>
-            <div class="col-md-4 form-group">
+            <div class="col-md-3 form-group">
               <label>TAT (Turnaround Time)</label>
               <input type="text" name="tat" id="edit_adv_tat" class="form-control">
             </div>
@@ -297,8 +310,18 @@
 
 <script>
 $(document).ready(function() {
+  if ($.fn.modal && $.fn.modal.Constructor) {
+    $.fn.modal.Constructor.prototype.enforceFocus = function() {};
+  }
   if ($.fn.select2) {
-    $('.select2').select2({ dropdownAutoWidth: true });
+    $('.select2').each(function() {
+      var $modal = $(this).closest('.modal');
+      var opts = { dropdownAutoWidth: true };
+      if ($modal.length) {
+        opts.dropdownParent = $modal;
+      }
+      $(this).select2(opts);
+    });
   }
   var wysiOpts = {
     toolbar: {
@@ -345,6 +368,7 @@ $(document).ready(function() {
         $('#edit_adv_service').val(d.service_type || '');
         $('#edit_adv_state').val(d.state || '');
         $('#edit_adv_max_kg').val(d.max_box_weight_kg || '');
+        $('#edit_adv_addl_charge').val(d.additional_box_awb_charge || 0);
         $('#edit_adv_max_wt').val(d.max_weight_per_box || '');
         $('#edit_adv_tat').val(d.tat || '');
         pendingEditExtra = d.extra_charges || '';
