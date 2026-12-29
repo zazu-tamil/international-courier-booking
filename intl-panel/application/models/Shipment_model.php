@@ -615,6 +615,7 @@ class Shipment_model extends CI_Model {
         $this->db->update('shipment_master', $master_data);
 
         // 2. Update shipment_sender
+        $sender_email_clean = isset($data['sender']['email']) ? trim((string)$data['sender']['email']) : '';
         $sender_data = array(
             'name'             => (string)($data['sender']['name'] ?? ''),
             'company_name'     => $data['sender']['company_name'] ?? NULL,
@@ -630,6 +631,10 @@ class Shipment_model extends CI_Model {
         );
         $this->db->where('shipment_id', $shipment_id);
         $this->db->update('shipment_sender', $sender_data);
+
+        if (!empty($data['customer_id']) && $sender_email_clean !== '') {
+            $this->sync_customer_email($data['customer_id'], $sender_email_clean);
+        }
 
         // 3. Update shipment_receiver
         $receiver_data = array(
@@ -735,6 +740,62 @@ class Shipment_model extends CI_Model {
         }
 
         $this->Audit_model->log_activity('Shipment Updated', 'ID: ' . $shipment_id);
+        return TRUE;
+    }
+
+    /**
+     * Sync customer & linked user login email when sender email is updated on a shipment
+     */
+    public function sync_customer_email($customer_id, $new_email) {
+        $customer_id = intval($customer_id);
+        $new_email   = trim((string)$new_email);
+        if ($customer_id <= 0 || $new_email === '' || !filter_var($new_email, FILTER_VALIDATE_EMAIL)) {
+            return FALSE;
+        }
+
+        $customer = $this->db->get_where('customers', array('id' => $customer_id))->row();
+        if (!$customer) {
+            return FALSE;
+        }
+
+        if (strcasecmp(trim((string)$customer->email), $new_email) === 0) {
+            if (!empty($customer->user_id)) {
+                $user = $this->db->get_where('users', array('id' => $customer->user_id))->row();
+                if ($user && strcasecmp(trim((string)$user->email), $new_email) !== 0) {
+                    $conflict = $this->db->where('id !=', intval($customer->user_id))
+                                         ->group_start()
+                                             ->where('email', $new_email)
+                                             ->or_where('username', $new_email)
+                                         ->group_end()
+                                         ->count_all_results('users');
+                    if ($conflict == 0) {
+                        $this->db->where('id', $customer->user_id)->update('users', array(
+                            'email'    => $new_email,
+                            'username' => $new_email
+                        ));
+                    }
+                }
+            }
+            return TRUE;
+        }
+
+        if (!empty($customer->user_id)) {
+            $conflict = $this->db->where('id !=', intval($customer->user_id))
+                                 ->group_start()
+                                     ->where('email', $new_email)
+                                     ->or_where('username', $new_email)
+                                 ->group_end()
+                                 ->count_all_results('users');
+            if ($conflict > 0) {
+                return FALSE;
+            }
+            $this->db->where('id', $customer->user_id)->update('users', array(
+                'email'    => $new_email,
+                'username' => $new_email
+            ));
+        }
+
+        $this->db->where('id', $customer_id)->update('customers', array('email' => $new_email));
         return TRUE;
     }
 

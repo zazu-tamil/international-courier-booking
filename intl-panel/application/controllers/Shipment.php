@@ -117,6 +117,12 @@ class Shipment extends CI_Controller {
             redirect('shipments/view/' . $id);
         }
 
+        // Sync customer & user login email with updated shipment sender email if valid
+        if (!empty($shipment->sender_email)) {
+            $this->Shipment_model->sync_customer_email($customer->id, $shipment->sender_email);
+            $customer = $this->db->get_where('customers', array('id' => $shipment->customer_id))->row();
+        }
+
         // Generate a new random password
         $password = 'cust_' . rand(100000, 999999);
         $new_hash = password_hash($password, PASSWORD_BCRYPT);

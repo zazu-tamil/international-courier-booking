@@ -194,9 +194,18 @@ class Notification_model extends CI_Model {
         $shipment = $this->Shipment_model->get_shipments($shipment_id);
         if (!$shipment) return FALSE;
 
-        // Fetch customer profile
+        // Fetch customer profile & resolve current email
         $customer = $this->db->get_where('customers', array('id' => $shipment->customer_id))->row();
         if (!$customer) return FALSE;
+
+        $recipient_email = (!empty($shipment->sender_email) && filter_var(trim($shipment->sender_email), FILTER_VALIDATE_EMAIL))
+            ? trim($shipment->sender_email)
+            : $customer->email;
+
+        $user_row = !empty($customer->user_id)
+            ? $this->db->select('email, username')->where('id', $customer->user_id)->get('users')->row()
+            : NULL;
+        $login_email = ($user_row && !empty($user_row->email)) ? $user_row->email : $recipient_email;
 
         // 1. Generate Shipment Details PDF
         $pdf_path = $this->generate_shipment_details_pdf($shipment_id);
@@ -226,7 +235,7 @@ class Notification_model extends CI_Model {
         if ($password) {
             $msg .= "Customer Portal Login Credentials:\n";
             $msg .= "Login URL: " . site_url('login') . "\n";
-            $msg .= "Username / Email: " . $customer->email . "\n";
+            $msg .= "Username / Email: " . $login_email . "\n";
             $msg .= "Password: " . $password . "\n\n";
             $msg .= "Please use these credentials to log in, review, and complete the digital verification process.\n\n";
         } else {
@@ -236,7 +245,7 @@ class Notification_model extends CI_Model {
         $msg .= "Thank you,\n" . (defined('COMPANY_NAME') ? COMPANY_NAME : 'CourierSyndicate International') . " Support";
 
         // Dispatch notifications
-        $this->_dispatch_all($customer->user_id, $customer->email, $customer->mobile, $subject, $msg, $pdf_path);
+        $this->_dispatch_all($customer->user_id, $recipient_email, $customer->mobile, $subject, $msg, $pdf_path);
         return TRUE;
     }
 
@@ -250,13 +259,17 @@ class Notification_model extends CI_Model {
         $customer = $this->db->get_where('customers', array('id' => $shipment->customer_id))->row();
         if (!$customer) return FALSE;
 
+        $recipient_email = (!empty($shipment->sender_email) && filter_var(trim($shipment->sender_email), FILTER_VALIDATE_EMAIL))
+            ? trim($shipment->sender_email)
+            : $customer->email;
+
         $subject = 'Verification OTP code - ' . $shipment->awb_number;
         $msg = "Dear " . $shipment->sender_name . ",\n\n";
         $msg .= "Your OTP code for verifying shipment " . $shipment->awb_number . " is " . $otp . ".\n";
         $msg .= "Please enter this code in the customer portal release wizard to authorize the transit release process.\n\n";
         $msg .= "Thank you,\n" . (defined('COMPANY_NAME') ? COMPANY_NAME : 'CourierSyndicate International');
 
-        $this->_dispatch_all($customer->user_id, $customer->email, $customer->mobile, $subject, $msg);
+        $this->_dispatch_all($customer->user_id, $recipient_email, $customer->mobile, $subject, $msg);
         return TRUE;
     }
 
