@@ -668,6 +668,9 @@ class Masters extends CI_Controller {
         $data['countries']        = $this->Master_model->get_countries();
         $data['courier_partners'] = $this->Master_model->get_courier_partners();
         $data['service_types']    = $this->Master_model->get_service_types();
+        $distinct_vals            = $this->Master_model->get_distinct_rate_v2_filter_values();
+        $data['rate_service_types']  = $distinct_vals['service_types'];
+        $data['rate_shipment_types'] = $distinct_vals['shipment_types'];
         $data['filters']          = $filters;
 
         // Lightweight SQL aggregation for header statistics (no full-table row fetch)

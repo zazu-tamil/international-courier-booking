@@ -594,8 +594,19 @@
                   <label style="font-size: 12px;">Service Type <small class="text-muted">(Optional)</small></label>
                   <select name="service_type" id="bulk_service" class="form-control input-sm">
                     <option value="">All Service Types</option>
-                    <?php foreach ($service_types as $st): ?>
-                      <option value="<?php echo htmlspecialchars($st->service_name); ?>"><?php echo htmlspecialchars($st->service_name); ?></option>
+                    <?php
+                      $bulk_services_merged = array();
+                      foreach ($service_types as $st) { $bulk_services_merged[strtolower(trim($st->service_name))] = trim($st->service_name); }
+                      if (!empty($rate_service_types)) {
+                        foreach ($rate_service_types as $rst) {
+                          if (!isset($bulk_services_merged[strtolower(trim($rst))])) {
+                            $bulk_services_merged[strtolower(trim($rst))] = trim($rst);
+                          }
+                        }
+                      }
+                      foreach ($bulk_services_merged as $svc_label):
+                    ?>
+                      <option value="<?php echo htmlspecialchars($svc_label); ?>"><?php echo htmlspecialchars($svc_label); ?></option>
                     <?php endforeach; ?>
                   </select>
                 </div>
@@ -603,9 +614,26 @@
                   <label style="font-size: 12px;">Shipment Type <small class="text-muted">(Optional)</small></label>
                   <select name="shipment_type" id="bulk_shipment" class="form-control input-sm">
                     <option value="">All Shipment Types</option>
-                    <option value="Documents (Paper / Files)">Documents (Paper / Files)</option>
-                    <option value="Non-Documents (Commercial Goods / Parcels)">Non-Documents (Commercial Goods / Parcels)</option>
-                    <option value="Non Documents ( Non Commercial Goods )">Non Documents ( Non Commercial Goods )</option>
+                    <?php
+                      $default_ship_types = array(
+                        'Documents (Paper / Files)',
+                        'Non-Documents (Commercial Goods / Parcels)',
+                        'Non-Documents (Non Commercial Goods / Parcels)',
+                        'Non Documents ( Non Commercial Goods )'
+                      );
+                      $bulk_ship_merged = array();
+                      foreach ($default_ship_types as $dst) { $bulk_ship_merged[strtolower(trim($dst))] = $dst; }
+                      if (!empty($rate_shipment_types)) {
+                        foreach ($rate_shipment_types as $rsh) {
+                          if (!isset($bulk_ship_merged[strtolower(trim($rsh))])) {
+                            $bulk_ship_merged[strtolower(trim($rsh))] = trim($rsh);
+                          }
+                        }
+                      }
+                      foreach ($bulk_ship_merged as $shp_label):
+                    ?>
+                      <option value="<?php echo htmlspecialchars($shp_label); ?>"><?php echo htmlspecialchars($shp_label); ?></option>
+                    <?php endforeach; ?>
                   </select>
                 </div>
                 <div class="col-md-3 form-group" style="margin-bottom: 0;">
@@ -1133,8 +1161,8 @@ $(document).ready(function() {
     $('#bulk_markup_type, #bulk_markup_val').prop('disabled', !this.checked);
   });
 
-  $('#btnBulkPreview').on('click', function() {
-    var btn = $(this);
+  function runBulkPreview() {
+    var btn = $('#btnBulkPreview');
     btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Loading...');
     $.ajax({
       url: "<?php echo site_url('rates/bulk-preview'); ?>",
@@ -1143,10 +1171,14 @@ $(document).ready(function() {
       dataType: "json",
       success: function(res) {
         btn.prop('disabled', false).html('<i class="fa fa-eye"></i> Preview Matching Slabs');
+        if (res && res.csrf_hash) {
+          $('#bulkUpdateRateForm input[name="' + ratesCsrfName + '"]').val(res.csrf_hash);
+          ratesCsrfHash = res.csrf_hash;
+        }
         if (res && res.status === 'success') {
           $('#bulkPreviewWrap').slideDown();
           if (res.total_matched === 0) {
-            $('#bulkPreviewSummary').removeClass('alert-info').addClass('alert-warning').html('<strong>0 rate slabs matched</strong> the selected Country / Partner / Weight range.');
+            $('#bulkPreviewSummary').removeClass('alert-info').addClass('alert-warning').html('<strong>0 rate slabs matched</strong> the selected Country / Partner / Service / Weight range.');
             $('#bulkPreviewBody').empty();
           } else {
             $('#bulkPreviewSummary').removeClass('alert-warning').addClass('alert-info').html('<strong>' + res.total_matched + ' rate slab(s) matched.</strong> Showing up to ' + res.samples.length + ' sample(s) below:');
@@ -1170,6 +1202,13 @@ $(document).ready(function() {
         alert('Failed to load preview. Please try again.');
       }
     });
+  }
+
+  $('#btnBulkPreview').on('click', runBulkPreview);
+  $('#bulk_country, #bulk_partner, #bulk_service, #bulk_shipment, #bulk_current_status').on('change', function() {
+    if ($('#bulkPreviewWrap').is(':visible')) {
+      runBulkPreview();
+    }
   });
 });
 </script>

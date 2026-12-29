@@ -646,8 +646,14 @@ class Dashboard extends CI_Controller {
         $country_id   = intval($this->input->get_post('country_id'));
         $partner_id   = intval($this->input->get_post('partner_id'));
         $service_type = trim((string)$this->input->get_post('service_type'));
+        $context      = array(
+            'postal_code' => trim((string)$this->input->get_post('postal_code')),
+            'state'       => trim((string)$this->input->get_post('state')),
+            'zone'        => trim((string)$this->input->get_post('zone')),
+            'shrt_code'   => trim((string)$this->input->get_post('shrt_code'))
+        );
 
-        $res = $this->Master_model->get_rate_field_options_for_calculator($country_id, $partner_id, $service_type);
+        $res = $this->Master_model->get_rate_field_options_for_calculator($country_id, $partner_id, $service_type, $context);
 
         $this->output
             ->set_content_type('application/json')

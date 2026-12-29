@@ -238,9 +238,10 @@
                         <input type="text" id="calc_state" list="dl_calc_state" class="form-control input-sm" placeholder="State" autocomplete="off">
                         <datalist id="dl_calc_state"></datalist>
                       </div>
-                      <div class="col-xs-6 calc-pf-wrap" id="wrap_calc_city" style="padding: 0 4px; display: none; margin-bottom: 6px;">
+                      <div class="col-xs-6 calc-pf-wrap" id="wrap_calc_city" style="padding: 0 4px; display: none; margin-bottom: 6px; position: relative;">
                         <input type="text" id="calc_rate_city" list="dl_calc_city" class="form-control input-sm" placeholder="City" autocomplete="off">
                         <datalist id="dl_calc_city"></datalist>
+                        <div id="rate_city_suggestions_box" class="oda-suggestions-menu"></div>
                       </div>
                     </div>
                   </div>
@@ -1022,7 +1023,40 @@
     }
   }
 
-  function applyPartnerRateFlagsUI(flags, options) {
+  var rateCityOptionsCache = [];
+  var ratePostalCascadeTimer = null;
+
+  function renderRateCityPopup(filterText) {
+    var $box = $('#rate_city_suggestions_box');
+    if (!rateCityOptionsCache.length || !$('#wrap_calc_city').is(':visible')) {
+      $box.hide();
+      return;
+    }
+    var q = $.trim(filterText || '').toLowerCase();
+    var matched = q ? rateCityOptionsCache.filter(function(c) {
+      return c.toLowerCase().indexOf(q) !== -1;
+    }) : rateCityOptionsCache;
+
+    if (!matched.length) {
+      $box.hide();
+      return;
+    }
+
+    var postal = $.trim($('#calc_rate_postal_code').val() || '');
+    var header = postal
+      ? 'Cities for ' + escapeHtml(postal) + ' (' + matched.length + ')'
+      : 'Available Cities (' + matched.length + ')';
+
+    var html = '<div style="padding:5px 10px; font-size:10px; font-weight:700; text-transform:uppercase; color:#64748b; background:#f8fafc; border-bottom:1px solid #e2e8f0;">' + header + '</div>';
+    matched.slice(0, 150).forEach(function(cityName) {
+      html += '<div class="oda-suggestion-item rate-city-item" data-city="' + escapeHtml(cityName) + '" style="padding:6px 10px; cursor:pointer; font-size:12px; border-bottom:1px solid #f1f5f9;">' +
+              '<i class="fa fa-building-o text-primary" style="margin-right:6px;"></i>' + escapeHtml(cityName) +
+              '</div>';
+    });
+    $box.html(html).show();
+  }
+
+  function applyPartnerRateFlagsUI(flags, options, autoShowCityPopup) {
     flags   = flags || {};
     options = options || {};
 
@@ -1049,17 +1083,27 @@
     populateRateDatalist('dl_calc_state', options.state);
 
     $('#wrap_calc_city').toggle(showCity);
-    if (!showCity) $('#calc_rate_city').val('');
-    populateRateDatalist('dl_calc_city', options.city);
+    if (!showCity) {
+      $('#calc_rate_city').val('');
+      rateCityOptionsCache = [];
+      $('#rate_city_suggestions_box').hide();
+    } else {
+      rateCityOptionsCache = Array.isArray(options.city) ? options.city : [];
+    }
+    populateRateDatalist('dl_calc_city', rateCityOptionsCache);
 
     if (showShrt || showZone || showPostal || showState || showCity) {
       $('#calc_partner_rate_fields').show();
     } else {
       $('#calc_partner_rate_fields').hide();
     }
+
+    if (autoShowCityPopup && showCity && rateCityOptionsCache.length > 0) {
+      renderRateCityPopup($('#calc_rate_city').val());
+    }
   }
 
-  function updatePartnerRateFieldsVisibility() {
+  function updatePartnerRateFieldsVisibility(autoShowCityPopup) {
     var countryId   = $('#calc_dest_country').val() || '';
     var partnerId   = $('#calc_partner').val() || '';
     var serviceType = $('#calc_service').val() || '';
@@ -1068,7 +1112,11 @@
       $.getJSON('<?php echo site_url('dashboard/rate-field-flags'); ?>', {
         country_id: countryId,
         partner_id: partnerId,
-        service_type: serviceType
+        service_type: serviceType,
+        postal_code: $('#calc_rate_postal_code').val() || '',
+        state: $('#calc_state').val() || '',
+        zone: $('#calc_zone').val() || '',
+        shrt_code: $('#calc_shrt_code').val() || ''
       }, function(res) {
         if (res && res.status === 'success' && res.flags) {
           applyPartnerRateFlagsUI({
@@ -1077,7 +1125,7 @@
             postal_code: res.flags.postal_code == 1,
             state:       res.flags.state == 1,
             city:        res.flags.city == 1
-          }, res.options || {});
+          }, res.options || {}, !!autoShowCityPopup);
         }
       });
       return;
@@ -1102,15 +1150,38 @@
       flags.state       = ($opt.attr('data-state') == '1');
       flags.city        = ($opt.attr('data-city') == '1');
     }
-    applyPartnerRateFlagsUI(flags, {});
+    applyPartnerRateFlagsUI(flags, {}, false);
   }
 
   // Bind Select2 to modal when modal opens
   $(document).ready(function() {
-    updatePartnerRateFieldsVisibility();
+    updatePartnerRateFieldsVisibility(false);
     $('#calc_partner, #calc_dest_country, #calc_service').on('change', function() {
-      updatePartnerRateFieldsVisibility();
+      updatePartnerRateFieldsVisibility(false);
       if (this.id === 'calc_partner') checkLiveBoxAllowance();
+    });
+
+    // Cascade Postal Code / State / Zone -> City popup
+    $('#calc_rate_postal_code, #calc_state, #calc_zone, #calc_shrt_code').on('input change', function() {
+      var isPostal = (this.id === 'calc_rate_postal_code');
+      if (isPostal) {
+        $('#calc_rate_city').val('');
+      }
+      clearTimeout(ratePostalCascadeTimer);
+      ratePostalCascadeTimer = setTimeout(function() {
+        var hasPostal = $.trim($('#calc_rate_postal_code').val() || '') !== '';
+        updatePartnerRateFieldsVisibility(isPostal && hasPostal);
+      }, 250);
+    });
+
+    $('#calc_rate_city').on('focus input', function() {
+      renderRateCityPopup($(this).val());
+    });
+
+    $(document).on('click', '.rate-city-item', function() {
+      var chosen = $(this).attr('data-city') || '';
+      $('#calc_rate_city').val(chosen);
+      $('#rate_city_suggestions_box').hide();
     });
     $('#calc_dest_country, #calc_service, #calc_state').on('change input', function() {
       checkLiveBoxAllowance();
@@ -1235,7 +1306,7 @@
 
     // Close suggestion menus when clicking outside
     $(document).on('click', function(e) {
-      if (!$(e.target).closest('#calc_pincode, #calc_city, .oda-suggestions-menu').length) {
+      if (!$(e.target).closest('#calc_pincode, #calc_city, #calc_rate_city, #calc_rate_postal_code, .oda-suggestions-menu').length) {
         $('.oda-suggestions-menu').hide();
       }
     });

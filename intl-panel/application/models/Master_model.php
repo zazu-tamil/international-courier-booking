@@ -1017,10 +1017,7 @@ class Master_model extends CI_Model {
     // --- IN-SYSTEM BULK RATE ADJUSTMENT (PARTNER / COUNTRY / WEIGHT RANGE) ---
     // =========================================================================
 
-    public function get_matching_rates_for_bulk($filters = array()) {
-        $this->ensure_rates_v2_schema();
-
-        $this->db->select('r.*, c.country_name as destination_country, p.partner_name as courier_partner_name');
+    private function apply_bulk_rate_filters($filters = array()) {
         $this->db->from('shipping_rates_v2 r');
         $this->db->join('countries c', 'c.id = r.destination_country_id', 'left');
         $this->db->join('courier_partners p', 'p.id = r.courier_partner_id', 'left');
@@ -1039,22 +1036,52 @@ class Master_model extends CI_Model {
             $this->db->where('r.weight <=', floatval($filters['max_weight']));
         }
         if (!empty($filters['service_type'])) {
-            $this->db->where('r.service_type', trim($filters['service_type']));
+            $this->db->where('LOWER(TRIM(r.service_type)) =', strtolower(trim($filters['service_type'])));
         }
         if (!empty($filters['shipment_type'])) {
-            $this->db->where('r.shipment_type', trim($filters['shipment_type']));
+            $st_clean = strtolower(trim($filters['shipment_type']));
+            if (strpos($st_clean, 'non') !== FALSE && strpos($st_clean, 'commercial') !== FALSE && strpos($st_clean, 'non commercial') !== FALSE || strpos($st_clean, 'non-commercial') !== FALSE) {
+                $this->db->group_start()
+                         ->where('LOWER(TRIM(r.shipment_type)) =', $st_clean)
+                         ->or_where('LOWER(TRIM(r.shipment_type)) =', 'non-documents (non commercial goods / parcels)')
+                         ->or_where('LOWER(TRIM(r.shipment_type)) =', 'non documents ( non commercial goods )')
+                         ->group_end();
+            } else {
+                $this->db->where('LOWER(TRIM(r.shipment_type)) =', $st_clean);
+            }
         }
         if (!empty($filters['status'])) {
             $this->db->where('r.status', trim($filters['status']));
         }
+    }
+
+    public function get_matching_rates_for_bulk($filters = array(), $limit = 0) {
+        $this->ensure_rates_v2_schema();
+
+        $this->db->select('r.*, c.country_name as destination_country, p.partner_name as courier_partner_name');
+        $this->apply_bulk_rate_filters($filters);
 
         $this->db->order_by('c.country_name', 'ASC');
         $this->db->order_by('p.partner_name', 'ASC');
         $this->db->order_by('r.service_type', 'ASC');
         $this->db->order_by('r.weight', 'ASC');
 
+        if ($limit > 0) {
+            $this->db->limit((int)$limit);
+        }
+
         $q = $this->db->get();
         return ($q) ? $q->result() : array();
+    }
+
+    public function get_distinct_rate_v2_filter_values() {
+        $this->ensure_rates_v2_schema();
+        $services_q = $this->db->query("SELECT DISTINCT TRIM(service_type) AS val FROM shipping_rates_v2 WHERE deleted_at IS NULL AND service_type IS NOT NULL AND TRIM(service_type) != '' ORDER BY val ASC");
+        $shipments_q = $this->db->query("SELECT DISTINCT TRIM(shipment_type) AS val FROM shipping_rates_v2 WHERE deleted_at IS NULL AND shipment_type IS NOT NULL AND TRIM(shipment_type) != '' ORDER BY val ASC");
+        return array(
+            'service_types'  => $services_q ? array_column($services_q->result_array(), 'val') : array(),
+            'shipment_types' => $shipments_q ? array_column($shipments_q->result_array(), 'val') : array()
+        );
     }
 
     public function calculate_adjusted_row($row, $adjustments) {
@@ -1116,11 +1143,14 @@ class Master_model extends CI_Model {
     }
 
     public function preview_bulk_rate_update($filters, $adjustments, $limit = 15) {
-        $rows = $this->get_matching_rates_for_bulk($filters);
-        $total_count = count($rows);
+        $this->ensure_rates_v2_schema();
+        $this->apply_bulk_rate_filters($filters);
+        $total_count = (int)$this->db->count_all_results();
+
+        $rows = ($total_count > 0) ? $this->get_matching_rates_for_bulk($filters, $limit) : array();
         $preview = array();
 
-        foreach (array_slice($rows, 0, $limit) as $r) {
+        foreach ($rows as $r) {
             $old_base = (isset($r->base_rate) && floatval($r->base_rate) > 0) ? floatval($r->base_rate) : floatval($r->rate);
             $new_b = $this->calculate_adjusted_row($r, $adjustments);
             $preview[] = array(
@@ -3662,7 +3692,7 @@ class Master_model extends CI_Model {
     /**
      * Fetch distinct rate field options from shipping_rates_v2 for enabled partner rate fields
      */
-    public function get_rate_field_options_for_calculator($country_id, $partner_id, $service_type = '') {
+    public function get_rate_field_options_for_calculator($country_id, $partner_id, $service_type = '', $context = array()) {
         $flags = $this->get_effective_rate_field_flags($country_id, $partner_id, $service_type);
         $options = array(
             'shrt_code'   => array(),
@@ -3680,6 +3710,13 @@ class Master_model extends CI_Model {
             return array('flags' => $flags, 'options' => $options);
         }
 
+        $ctx_clean = array();
+        foreach (array('shrt_code', 'zone', 'postal_code', 'state') as $ck) {
+            if (!empty($context[$ck]) && trim((string)$context[$ck]) !== '') {
+                $ctx_clean[$ck] = trim((string)$context[$ck]);
+            }
+        }
+
         foreach ($flags as $col => $enabled) {
             if (empty($enabled)) {
                 continue;
@@ -3694,10 +3731,26 @@ class Master_model extends CI_Model {
             if ($service_type !== '' && strcasecmp($service_type, 'All') !== 0 && strcasecmp($service_type, 'All Services') !== 0) {
                 $this->db->where('service_type', $service_type);
             }
+
+            // Cascade parent filters to child fields (e.g., postal_code -> city)
+            if ($col === 'city') {
+                foreach (array('postal_code', 'state', 'zone', 'shrt_code') as $pf) {
+                    if (!empty($ctx_clean[$pf])) {
+                        $this->db->where("LOWER(TRIM({$pf})) =", strtolower($ctx_clean[$pf]));
+                    }
+                }
+            } elseif ($col === 'postal_code') {
+                foreach (array('state', 'zone', 'shrt_code') as $pf) {
+                    if (!empty($ctx_clean[$pf])) {
+                        $this->db->where("LOWER(TRIM({$pf})) =", strtolower($ctx_clean[$pf]));
+                    }
+                }
+            }
+
             $this->db->where("{$col} IS NOT NULL", NULL, FALSE);
             $this->db->where("TRIM({$col}) !=", '');
             $this->db->order_by($col, 'ASC');
-            $this->db->limit(200);
+            $this->db->limit(!empty($ctx_clean) ? 500 : 200);
             $rows = $this->db->get()->result();
             foreach ($rows as $r) {
                 $options[$col][] = trim((string)$r->$col);
