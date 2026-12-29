@@ -1767,6 +1767,30 @@ class Master_model extends CI_Model {
     /**
      * Get ODA charges for DataTables server-side processing
      */
+    private function _apply_oda_search($search) {
+        $search = trim((string)$search);
+        if ($search === '') {
+            return;
+        }
+        $tokens = preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY);
+        foreach ($tokens as $tok) {
+            $this->db->group_start();
+            $this->db->like('c.country_name', $tok);
+            $this->db->or_like('p.partner_name', $tok);
+            $this->db->or_like('o.service_type', $tok);
+            $this->db->or_like('o.tier_zone', $tok);
+            $this->db->or_like('o.transit_mode', $tok);
+            $this->db->or_like('o.postal_code', $tok);
+            $this->db->or_like('o.postal_code_from', $tok);
+            $this->db->or_like('o.postal_code_to', $tok);
+            $this->db->or_like('o.city_name', $tok);
+            $this->db->or_like('o.state_name', $tok);
+            $this->db->or_like('g.postal_name', $tok);
+            $this->db->or_like('g.district_name', $tok);
+            $this->db->group_end();
+        }
+    }
+
     public function get_oda_charges_datatable($filters, $limit, $start, $search = null, $order_col = 'id', $order_dir = 'DESC') {
         $this->ensure_oda_charges_schema();
 
@@ -1778,23 +1802,7 @@ class Master_model extends CI_Model {
         $this->db->where('o.deleted_at IS NULL');
 
         $this->_apply_oda_filters($filters);
-
-        if (!empty($search)) {
-            $this->db->group_start();
-            $this->db->like('c.country_name', $search);
-            $this->db->or_like('p.partner_name', $search);
-            $this->db->or_like('o.service_type', $search);
-            $this->db->or_like('o.tier_zone', $search);
-            $this->db->or_like('o.transit_mode', $search);
-            $this->db->or_like('o.postal_code', $search);
-            $this->db->or_like('o.postal_code_from', $search);
-            $this->db->or_like('o.postal_code_to', $search);
-            $this->db->or_like('o.city_name', $search);
-            $this->db->or_like('o.state_name', $search);
-            $this->db->or_like('g.postal_name', $search);
-            $this->db->or_like('g.district_name', $search);
-            $this->db->group_end();
-        }
+        $this->_apply_oda_search($search);
 
         // Map column ordering (12 columns)
         $col_map = array(
@@ -1836,23 +1844,7 @@ class Master_model extends CI_Model {
         $this->db->where('o.deleted_at IS NULL');
 
         $this->_apply_oda_filters($filters);
-
-        if (!empty($search)) {
-            $this->db->group_start();
-            $this->db->like('c.country_name', $search);
-            $this->db->or_like('p.partner_name', $search);
-            $this->db->or_like('o.service_type', $search);
-            $this->db->or_like('o.tier_zone', $search);
-            $this->db->or_like('o.transit_mode', $search);
-            $this->db->or_like('o.postal_code', $search);
-            $this->db->or_like('o.postal_code_from', $search);
-            $this->db->or_like('o.postal_code_to', $search);
-            $this->db->or_like('o.city_name', $search);
-            $this->db->or_like('o.state_name', $search);
-            $this->db->or_like('g.postal_name', $search);
-            $this->db->or_like('g.district_name', $search);
-            $this->db->group_end();
-        }
+        $this->_apply_oda_search($search);
         return $this->db->count_all_results();
     }
 
@@ -2195,10 +2187,13 @@ class Master_model extends CI_Model {
             $partner_map[preg_replace('/[^a-z0-9]/', '', $p_name_lower)] = $p->id;
         }
 
-        $inserted = 0;
-        $updated  = 0;
-        $skipped  = 0;
-        $errors   = array();
+        $inserted   = 0;
+        $updated    = 0;
+        $duplicates = 0;
+        $rejected   = 0;
+        $errors     = array();
+
+        $this->db->trans_start();
 
         foreach ($records as $idx => $row) {
             $row_num = $idx + 2;
@@ -2215,7 +2210,7 @@ class Master_model extends CI_Model {
                 $dest_country_id = $country_map[$country_clean];
             } else {
                 $errors[] = "Row {$row_num}: Unknown destination country '{$country_raw}'.";
-                $skipped++;
+                $rejected++;
                 continue;
             }
 
@@ -2314,12 +2309,32 @@ class Master_model extends CI_Model {
             $flat_charge = isset($row['flat_charge']) ? floatval($row['flat_charge']) : 0.00;
             $status      = (isset($row['status']) && in_array(ucfirst(strtolower(trim($row['status']))), array('Active', 'Inactive'))) ? ucfirst(strtolower(trim($row['status']))) : 'Active';
 
-            // Check if existing record matches
+            // Validate required location fields per location_type
+            $loc_valid = TRUE;
+            if ($loc_type === 'pincode' && empty($postal_code)) {
+                $loc_valid = FALSE;
+            } elseif ($loc_type === 'pincode_range' && (empty($postal_code_from) || empty($postal_code_to))) {
+                $loc_valid = FALSE;
+            } elseif ($loc_type === 'city' && empty($city_name)) {
+                $loc_valid = FALSE;
+            } elseif ($loc_type === 'pincode_city' && (empty($postal_code) || empty($city_name))) {
+                $loc_valid = FALSE;
+            } elseif ($loc_type === 'pincode_range_city' && (empty($postal_code_from) || empty($postal_code_to) || empty($city_name))) {
+                $loc_valid = FALSE;
+            }
+            if (!$loc_valid) {
+                $errors[] = "Row {$row_num}: Missing required location fields for type '{$loc_type}'.";
+                $rejected++;
+                continue;
+            }
+
+            // Check if existing record matches across Country + Partner + Service + State + City + Postcode/Range
             $this->db->where('destination_country_id', $dest_country_id);
             $this->db->where('courier_partner_id', $courier_partner_id);
-            $this->db->where('service_type', $service_type);
+            $this->db->where('LOWER(TRIM(service_type)) =', strtolower(trim((string)$service_type)));
             $this->db->where('transit_mode', $transit_mode);
             $this->db->where('location_type', $loc_type);
+            $this->db->where("LOWER(TRIM(COALESCE(state_name, ''))) =", strtolower(trim((string)$state_name)));
             $this->db->where('deleted_at IS NULL');
             if ($loc_type === 'pincode') {
                 $this->db->where('postal_code', $postal_code);
@@ -2328,13 +2343,13 @@ class Master_model extends CI_Model {
                 $this->db->where('postal_code_to', $postal_code_to);
             } elseif ($loc_type === 'pincode_city') {
                 $this->db->where('postal_code', $postal_code);
-                $this->db->where('LOWER(city_name)', strtolower((string)$city_name));
+                $this->db->where('LOWER(TRIM(city_name)) =', strtolower(trim((string)$city_name)));
             } elseif ($loc_type === 'pincode_range_city') {
                 $this->db->where('postal_code_from', $postal_code_from);
                 $this->db->where('postal_code_to', $postal_code_to);
-                $this->db->where('LOWER(city_name)', strtolower((string)$city_name));
+                $this->db->where('LOWER(TRIM(city_name)) =', strtolower(trim((string)$city_name)));
             } else {
-                $this->db->where('LOWER(city_name)', strtolower((string)$city_name));
+                $this->db->where('LOWER(TRIM(city_name)) =', strtolower(trim((string)$city_name)));
             }
             $existing = $this->db->get('master_oda_charges')->row();
 
@@ -2362,7 +2377,7 @@ class Master_model extends CI_Model {
 
             if ($existing) {
                 if ($strategy === 'skip') {
-                    $skipped++;
+                    $duplicates++;
                 } else {
                     $this->db->where('id', $existing->id)->update('master_oda_charges', $save_data);
                     $updated++;
@@ -2374,11 +2389,15 @@ class Master_model extends CI_Model {
             }
         }
 
+        $this->db->trans_complete();
+
         return array(
-            'inserted' => $inserted,
-            'updated'  => $updated,
-            'skipped'  => $skipped,
-            'errors'   => $errors
+            'inserted'   => $inserted,
+            'updated'    => $updated,
+            'duplicates' => $duplicates,
+            'rejected'   => $rejected,
+            'skipped'    => $duplicates + $rejected,
+            'errors'     => $errors
         );
     }
 

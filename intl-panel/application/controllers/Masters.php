@@ -3203,13 +3203,14 @@ class Masters extends CI_Controller {
 
             $ins = $result['inserted'];
             $upd = $result['updated'];
-            $skp = $result['skipped'];
-            $msg = "Import completed! {$ins} rules inserted, {$upd} rules updated" . ($skp > 0 ? ", {$skp} rows skipped." : ".");
+            $dup = isset($result['duplicates']) ? $result['duplicates'] : 0;
+            $rej = isset($result['rejected']) ? $result['rejected'] : 0;
+            $msg = "<strong>ODA Upload Summary:</strong> Inserted: <strong>{$ins}</strong> | Updated: <strong>{$upd}</strong> | Duplicates (Skipped): <strong>{$dup}</strong> | Rejected: <strong>{$rej}</strong>";
             if (!empty($result['errors'])) {
-                $msg .= " Issues: " . implode(" ", array_slice($result['errors'], 0, 5));
+                $msg .= "<br><small><strong>Rejected Rows:</strong> " . implode(" | ", array_slice($result['errors'], 0, 5)) . "</small>";
             }
 
-            $this->Audit_model->log_activity('Import ODA Charges', "Inserted: $ins, Updated: $upd, Skipped: $skp");
+            $this->Audit_model->log_activity('Import ODA Charges', "Inserted: $ins, Updated: $upd, Duplicates: $dup, Rejected: $rej");
             $this->session->set_flashdata('success', $msg);
 
         } catch (Exception $e) {
