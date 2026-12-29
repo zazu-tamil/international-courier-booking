@@ -2460,6 +2460,12 @@ class Masters extends CI_Controller {
             } elseif ($r->location_type === 'pincode_range') {
                 $loc_type_badge = '<span class="label label-warning">Postal Range</span>';
                 $loc_detail = '<code>' . htmlspecialchars($r->postal_code_from) . '</code> <i class="fa fa-arrow-right text-muted"></i> <code>' . htmlspecialchars($r->postal_code_to) . '</code>';
+            } elseif ($r->location_type === 'pincode_city') {
+                $loc_type_badge = '<span class="label label-primary">Postal + City</span>';
+                $loc_detail = '<code style="font-size:12px; font-weight:600;">' . htmlspecialchars($r->postal_code) . '</code> &bull; <strong>' . htmlspecialchars($r->city_name) . '</strong>';
+            } elseif ($r->location_type === 'pincode_range_city') {
+                $loc_type_badge = '<span class="label label-info">Range + City</span>';
+                $loc_detail = '<code>' . htmlspecialchars($r->postal_code_from) . '</code> <i class="fa fa-arrow-right text-muted"></i> <code>' . htmlspecialchars($r->postal_code_to) . '</code> &bull; <strong>' . htmlspecialchars($r->city_name) . '</strong>';
             } else {
                 $loc_type_badge = '<span class="label label-success">City / Town</span>';
                 $loc_detail = '<strong>' . htmlspecialchars($r->city_name) . '</strong>';
@@ -2581,7 +2587,7 @@ class Masters extends CI_Controller {
         $id = $this->input->post('id');
         $this->form_validation->set_rules('destination_country_id', 'Destination Country', 'required|numeric');
         $this->form_validation->set_rules('courier_partner_id', 'Courier Partner', 'required|numeric');
-        $this->form_validation->set_rules('location_type', 'Location Type', 'required|in_list[pincode,pincode_range,city]');
+        $this->form_validation->set_rules('location_type', 'Location Type', 'required|in_list[pincode,pincode_range,city,pincode_city,pincode_range_city]');
         $this->form_validation->set_rules('calculation_type', 'Calculation Type', 'required|in_list[higher_of,flat,per_kg]');
 
         $location_type = $this->input->post('location_type');
@@ -2590,6 +2596,13 @@ class Masters extends CI_Controller {
         } elseif ($location_type === 'pincode_range') {
             $this->form_validation->set_rules('postal_code_from', 'Postal Code From', 'required|trim');
             $this->form_validation->set_rules('postal_code_to', 'Postal Code To', 'required|trim');
+        } elseif ($location_type === 'pincode_city') {
+            $this->form_validation->set_rules('postal_code', 'Postal Code', 'required|trim');
+            $this->form_validation->set_rules('city_name', 'City / Town Name', 'required|trim');
+        } elseif ($location_type === 'pincode_range_city') {
+            $this->form_validation->set_rules('postal_code_from', 'Postal Code From', 'required|trim');
+            $this->form_validation->set_rules('postal_code_to', 'Postal Code To', 'required|trim');
+            $this->form_validation->set_rules('city_name', 'City / Town Name', 'required|trim');
         } else {
             $this->form_validation->set_rules('city_name', 'City / Town Name', 'required|trim');
         }

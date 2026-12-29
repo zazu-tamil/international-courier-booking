@@ -198,6 +198,8 @@
               <option value="pincode" <?php echo (!empty($filters['location_type']) && $filters['location_type'] === 'pincode') ? 'selected' : ''; ?>>Single Postal Code</option>
               <option value="pincode_range" <?php echo (!empty($filters['location_type']) && $filters['location_type'] === 'pincode_range') ? 'selected' : ''; ?>>Postal Code Range</option>
               <option value="city" <?php echo (!empty($filters['location_type']) && $filters['location_type'] === 'city') ? 'selected' : ''; ?>>City / Town Name</option>
+              <option value="pincode_city" <?php echo (!empty($filters['location_type']) && $filters['location_type'] === 'pincode_city') ? 'selected' : ''; ?>>Postal Code + City</option>
+              <option value="pincode_range_city" <?php echo (!empty($filters['location_type']) && $filters['location_type'] === 'pincode_range_city') ? 'selected' : ''; ?>>Postal Range + City</option>
             </select>
           </div>
 
@@ -332,6 +334,14 @@
                     <label class="radio-inline" style="font-weight: 600;">
                       <input type="radio" name="location_type" id="loc_type_city" value="city" onchange="toggleLocationFields()">
                       <i class="fa fa-building-o text-green"></i> City / Town / Island Name
+                    </label>
+                    <label class="radio-inline" style="font-weight: 600;">
+                      <input type="radio" name="location_type" id="loc_type_pincode_city" value="pincode_city" onchange="toggleLocationFields()">
+                      <i class="fa fa-map-marker text-purple"></i> Postal Code + City
+                    </label>
+                    <label class="radio-inline" style="font-weight: 600;">
+                      <input type="radio" name="location_type" id="loc_type_range_city" value="pincode_range_city" onchange="toggleLocationFields()">
+                      <i class="fa fa-map-signs text-teal"></i> Postal Range + City
                     </label>
                   </div>
                 </div>
@@ -940,18 +950,24 @@
   // Toggle Location Input Fields in Modal
   function toggleLocationFields() {
     var type = $('input[name="location_type"]:checked').val();
-    $('#group_pincode').hide();
-    $('#group_range').hide();
-    $('#group_city').hide();
+    var showPin   = (type === 'pincode' || type === 'pincode_city');
+    var showRange = (type === 'pincode_range' || type === 'pincode_range_city');
+    var showCity  = (type === 'city' || type === 'pincode_city' || type === 'pincode_range_city');
 
-    if (type === 'pincode') {
-      $('#group_pincode').show();
+    $('#group_pincode').toggle(showPin).find('input').prop('disabled', !showPin);
+    $('#group_range').toggle(showRange).find('input').prop('disabled', !showRange);
+    $('#group_city').toggle(showCity).find('input').prop('disabled', !showCity);
+
+    // Avoid duplicate state_name submission when combined with pincode or range
+    if (showCity && (showPin || showRange)) {
+      $('#modal_state_name_3').prop('disabled', true);
+    }
+
+    if (showPin) {
       $('#modal_postal_code').focus();
-    } else if (type === 'pincode_range') {
-      $('#group_range').show();
+    } else if (showRange) {
       $('#modal_postal_code_from').focus();
-    } else if (type === 'city') {
-      $('#group_city').show();
+    } else if (showCity) {
       $('#modal_city_name').focus();
     }
   }

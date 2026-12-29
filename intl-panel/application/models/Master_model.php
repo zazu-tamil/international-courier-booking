@@ -1628,7 +1628,7 @@ class Master_model extends CI_Model {
               `tier_zone` VARCHAR(100) NULL DEFAULT NULL COMMENT 'Tier / Zone classification',
               `transit_mode` VARCHAR(50) NOT NULL DEFAULT 'courier' COMMENT 'Transit Mode: courier, commercial',
               `is_non_deliverable` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = Non-Deliverable Location, 0 = Deliverable (ODA)',
-              `location_type` ENUM('pincode', 'pincode_range', 'city') NOT NULL DEFAULT 'pincode',
+              `location_type` ENUM('pincode', 'pincode_range', 'city', 'pincode_city', 'pincode_range_city') NOT NULL DEFAULT 'pincode',
               `postal_code` VARCHAR(30) NULL COMMENT 'Single postal code or exact match',
               `postal_code_from` VARCHAR(30) NULL COMMENT 'Starting postal code in range',
               `postal_code_to` VARCHAR(30) NULL COMMENT 'Ending postal code in range',
@@ -1701,6 +1701,12 @@ class Master_model extends CI_Model {
         $geo_check = $this->db->query("SHOW COLUMNS FROM `master_oda_charges` LIKE 'geo_location_id'");
         if (!$geo_check || $geo_check->num_rows() == 0) {
             $this->db->query("ALTER TABLE `master_oda_charges` ADD COLUMN `geo_location_id` BIGINT(20) UNSIGNED NULL DEFAULT NULL AFTER `location_type`, ADD KEY `idx_oda_geo_location_id` (`geo_location_id`)");
+        }
+
+        // Ensure location_type ENUM supports combined pincode_city and pincode_range_city
+        $loc_col = $this->db->query("SHOW COLUMNS FROM `master_oda_charges` LIKE 'location_type'")->row();
+        if ($loc_col && stripos($loc_col->Type, 'pincode_city') === FALSE) {
+            $this->db->query("ALTER TABLE `master_oda_charges` MODIFY COLUMN `location_type` ENUM('pincode', 'pincode_range', 'city', 'pincode_city', 'pincode_range_city') NOT NULL DEFAULT 'pincode'");
         }
 
         // Seed initial sample ODA entries if empty
@@ -2262,17 +2268,29 @@ class Master_model extends CI_Model {
                 $is_non_deliv = in_array($nd_raw, array('1', 'yes', 'y', 'true', 'non-deliverable', 'non deliverable')) ? 1 : 0;
             }
 
-            $loc_type = isset($row['location_type']) ? strtolower(trim($row['location_type'])) : 'pincode';
-            if (!in_array($loc_type, array('pincode', 'pincode_range', 'city'))) {
-                $loc_type = 'pincode';
-            }
-
             $geo_location_id  = !empty($row['geo_location_id']) ? intval($row['geo_location_id']) : NULL;
             $postal_code      = isset($row['postal_code']) ? trim($row['postal_code']) : NULL;
             $postal_code_from = isset($row['postal_code_from']) ? trim($row['postal_code_from']) : NULL;
             $postal_code_to   = isset($row['postal_code_to']) ? trim($row['postal_code_to']) : NULL;
             $city_name        = isset($row['city_name']) ? trim($row['city_name']) : (isset($row['city']) ? trim($row['city']) : NULL);
             $state_name       = isset($row['state_name']) ? trim($row['state_name']) : (isset($row['state']) ? trim($row['state']) : NULL);
+
+            $loc_type_raw = isset($row['location_type']) ? strtolower(trim($row['location_type'])) : '';
+            if (in_array($loc_type_raw, array('pincode_city', 'pincode_range_city'))) {
+                $loc_type = $loc_type_raw;
+            } elseif (!empty($postal_code_from) && !empty($postal_code_to) && !empty($city_name)) {
+                $loc_type = 'pincode_range_city';
+            } elseif (!empty($postal_code) && !empty($city_name)) {
+                $loc_type = 'pincode_city';
+            } elseif (in_array($loc_type_raw, array('pincode', 'pincode_range', 'city'))) {
+                $loc_type = $loc_type_raw;
+            } elseif (!empty($postal_code_from) && !empty($postal_code_to)) {
+                $loc_type = 'pincode_range';
+            } elseif (!empty($city_name)) {
+                $loc_type = 'city';
+            } else {
+                $loc_type = 'pincode';
+            }
 
             // Auto-link to 01_geo_location_info if postal_code provided and geo_location_id missing
             if (empty($geo_location_id) && !empty($postal_code)) {
@@ -2308,8 +2326,15 @@ class Master_model extends CI_Model {
             } elseif ($loc_type === 'pincode_range') {
                 $this->db->where('postal_code_from', $postal_code_from);
                 $this->db->where('postal_code_to', $postal_code_to);
+            } elseif ($loc_type === 'pincode_city') {
+                $this->db->where('postal_code', $postal_code);
+                $this->db->where('LOWER(city_name)', strtolower((string)$city_name));
+            } elseif ($loc_type === 'pincode_range_city') {
+                $this->db->where('postal_code_from', $postal_code_from);
+                $this->db->where('postal_code_to', $postal_code_to);
+                $this->db->where('LOWER(city_name)', strtolower((string)$city_name));
             } else {
-                $this->db->where('LOWER(city_name)', strtolower($city_name));
+                $this->db->where('LOWER(city_name)', strtolower((string)$city_name));
             }
             $existing = $this->db->get('master_oda_charges')->row();
 
@@ -2481,6 +2506,44 @@ class Master_model extends CI_Model {
                     $matched_rule = $r;
                     $match_reason = "Verified Geo Location match [ID #{$geo_record->id}: {$geo_record->city_name}, {$geo_record->postal_code}]";
                     break;
+                }
+            }
+        }
+
+        // Priority 0B: Combined Pincode + City Match (handles multiple cities sharing one pincode)
+        if (!$matched_rule && !empty($pincode) && !empty($city)) {
+            $city_lower = strtolower($city);
+            foreach ($rules as $r) {
+                if ($r->location_type === 'pincode_city' && !empty($r->postal_code) && !empty($r->city_name)) {
+                    $postal_codes = array_map('trim', explode(',', strtoupper($r->postal_code)));
+                    $rule_city = strtolower(trim($r->city_name));
+                    $city_ok = ($city_lower === $rule_city || strpos($city_lower, $rule_city) !== false || strpos($rule_city, $city_lower) !== false);
+                    if (in_array($pincode, $postal_codes) && $city_ok) {
+                        $matched_rule = $r;
+                        $match_reason = "Postal code '{$pincode}' + City '{$r->city_name}' matched as ODA";
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Priority 0C: Combined Pincode Range + City Match
+        if (!$matched_rule && !empty($pincode) && !empty($city)) {
+            $city_lower = strtolower($city);
+            foreach ($rules as $r) {
+                if ($r->location_type === 'pincode_range_city' && !empty($r->postal_code_from) && !empty($r->postal_code_to) && !empty($r->city_name)) {
+                    $from = strtoupper(trim($r->postal_code_from));
+                    $to   = strtoupper(trim($r->postal_code_to));
+                    $in_range = (is_numeric($from) && is_numeric($to) && is_numeric($pincode))
+                        ? (floatval($pincode) >= floatval($from) && floatval($pincode) <= floatval($to))
+                        : (strnatcasecmp($pincode, $from) >= 0 && strnatcasecmp($pincode, $to) <= 0);
+                    $rule_city = strtolower(trim($r->city_name));
+                    $city_ok = ($city_lower === $rule_city || strpos($city_lower, $rule_city) !== false || strpos($rule_city, $city_lower) !== false);
+                    if ($in_range && $city_ok) {
+                        $matched_rule = $r;
+                        $match_reason = "Postal range [{$from} - {$to}] + City '{$r->city_name}' matched as ODA";
+                        break;
+                    }
                 }
             }
         }
@@ -2657,7 +2720,7 @@ class Master_model extends CI_Model {
             if ($r->location_type === 'pincode') {
                 $display_zip = !empty($r->postal_code) ? $r->postal_code : ($r->geo_postal_code ?: '');
                 $value_zip   = $display_zip;
-            } elseif ($r->location_type === 'pincode_range') {
+            } elseif ($r->location_type === 'pincode_range' || $r->location_type === 'pincode_range_city') {
                 $from = $r->postal_code_from ?: '';
                 $to   = $r->postal_code_to ?: '';
                 if ($from === $to || empty($to)) {
